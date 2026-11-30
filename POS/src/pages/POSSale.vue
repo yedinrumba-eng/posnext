@@ -747,7 +747,8 @@
 			<Dialog
 				v-model="uiStore.showLogoutDialog"
 				:options="{ title: __('Sign Out Confirmation'), size: 'md' }"
-				:dismissable="!session.logout.loading"
+				:dismissable="!(session.logout.loading || cashierSwitching)"
+				:disable-outside-click-to-close="cashierSwitching"
 			>
 				<template #body-content>
 					<!-- WITH SHIFT OPEN -->
@@ -785,7 +786,7 @@
 							<!-- Recommended Action - BLUE -->
 							<button
 								@click="logoutWithCloseShift"
-								:disabled="session.logout.loading"
+								:disabled="session.logout.loading || cashierSwitching"
 								class="w-full flex items-center justify-center px-5 py-4 bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 text-white font-semibold rounded-lg shadow-lg hover:shadow-blue-500/30 transition-[background,box-shadow,opacity,transform] duration-200 disabled:opacity-50 disabled:cursor-not-allowed transform hover:scale-[1.02] active:scale-[0.98]"
 							>
 								<svg
@@ -808,14 +809,14 @@
 							<div class="grid grid-cols-2 gap-2">
 								<button
 									@click="confirmLogout"
-									:disabled="session.logout.loading"
+									:disabled="session.logout.loading || cashierSwitching"
 									class="px-4 py-3 bg-gradient-to-r from-red-500 to-red-600 hover:from-red-600 hover:to-red-700 text-white font-semibold text-sm rounded-lg shadow-md hover:shadow-red-500/30 transition-[background,box-shadow,opacity] duration-200 disabled:opacity-50 disabled:cursor-not-allowed"
 								>
 									{{ __("Skip & Sign Out") }}
 								</button>
 								<button
 									@click="uiStore.showLogoutDialog = false"
-									:disabled="session.logout.loading"
+									:disabled="session.logout.loading || cashierSwitching"
 									class="px-4 py-3 bg-white hover:bg-gray-50 text-gray-700 font-semibold text-sm rounded-lg transition-[background-color,border-color,opacity] duration-200 disabled:opacity-50 disabled:cursor-not-allowed border border-gray-300 hover:border-gray-400"
 								>
 									{{ __("Cancel") }}
@@ -855,17 +856,17 @@
 						<div class="grid grid-cols-2 gap-3 max-w-sm mx-auto">
 							<button
 								@click="uiStore.showLogoutDialog = false"
-								:disabled="session.logout.loading"
+								:disabled="session.logout.loading || cashierSwitching"
 								class="px-5 py-4 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-lg shadow-md hover:shadow-blue-500/30 transition-[background-color,box-shadow,opacity,transform] duration-200 disabled:opacity-50 transform hover:scale-[1.02] active:scale-[0.98]"
 							>
 								{{ __("Cancel") }}
 							</button>
 							<button
 								@click="confirmLogout"
-								:disabled="session.logout.loading"
+								:disabled="session.logout.loading || cashierSwitching"
 								class="px-5 py-4 bg-gradient-to-r from-red-600 to-red-700 hover:from-red-700 hover:to-red-800 text-white font-semibold rounded-lg shadow-lg hover:shadow-red-500/30 transition-[background,box-shadow,opacity,transform] duration-200 disabled:opacity-50 disabled:cursor-not-allowed transform hover:scale-[1.02] active:scale-[0.98]"
 							>
-								<span v-if="!session.logout.loading">{{ __("Sign Out") }}</span>
+								<span v-if="!(session.logout.loading || cashierSwitching)">{{ __("Sign Out") }}</span>
 								<span v-else class="flex items-center justify-center">
 									<svg
 										class="animate-spin h-5 w-5 me-2"
@@ -893,6 +894,20 @@
 					</div>
 				</template>
 			</Dialog>
+
+			<Teleport to="body">
+				<div
+					v-if="cashierSwitching"
+					data-switch-overlay
+					role="status"
+					class="fixed inset-0 flex items-center justify-center"
+					style="z-index: 1000; pointer-events: auto; background: rgba(0, 0, 0, 0.4)"
+				>
+					<span class="rounded-lg bg-white px-5 py-3 text-sm font-semibold text-gray-700 shadow-lg">
+						{{ __("Signing Out...") }}
+					</span>
+				</div>
+			</Teleport>
 
 			<!-- Success Dialog -->
 			<Dialog

@@ -42,10 +42,10 @@
 			/>
 
 			<form v-if="pinState.mode !== 'keypad'" class="korvex-login__form" @submit.prevent="submit">
-				<template v-if="pinState.notice">
+				<div v-if="pinState.notice" class="korvex-login__notice">
 					<p role="status">{{ pinMessage(pinState.notice, __) }}</p>
-					<button type="button" @click="probePin()">{{ __("Try PIN again") }}</button>
-				</template>
+					<button type="button" class="korvex-login__retry" @click="probePin()">{{ __("Try PIN again") }}</button>
+				</div>
 
 				<div v-if="session.login.error" class="korvex-login__error" role="alert">
 					<FeatherIcon name="alert-circle" aria-hidden="true" :stroke-width="2" />
@@ -128,7 +128,7 @@ import { session } from "../data/session"
 import { ensureCSRFToken } from "../utils/csrf"
 import { offlineWorker } from "../utils/offline/workerClient"
 import { PIN_CASHIERS_URL, pinMessage, postPin } from "../utils/pinLogin"
-import { forgetLastActivity, rememberPinRegister } from "../utils/pinRegister"
+import { rememberPinRegister, writeLastActivity } from "../utils/pinRegister"
 
 const router = useRouter()
 const { shiftState } = useShift()
@@ -246,7 +246,7 @@ watch(
 	() => session.isLoggedIn,
 	async (isLoggedIn) => {
 		if (isLoggedIn) {
-			forgetLastActivity()
+			writeLastActivity(Date.now())
 			// Initialize CSRF token after successful login
 			try {
 				console.log("User logged in, initializing CSRF token...")

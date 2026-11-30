@@ -6,6 +6,7 @@ export const IDLE_LIMIT_MS = 600000
 export const IDLE_TICK_MS = 15000
 export const LOGOUT_URL = "/api/method/logout"
 export const ACTIVITY_EVENTS = ["pointerdown", "keydown", "touchstart"]
+export const QUEUE_READ_TIMEOUT_MS = 5000
 
 const CSRF_PLACEHOLDER = "{{ csrf_token }}"
 
@@ -40,10 +41,11 @@ export function isPinRegister(storage = browserStorage()) {
 }
 
 // Fails closed: an unknown connection state or an unreadable queue blocks the switch.
-// A null list means "the queue could not be read": callers pass null, never [], when the read fails.
+// A null list (unreadable queue) blocks with "queue_unreadable": callers pass null, never [], when the read fails.
 export function switchBlock(offline, pendingList) {
 	if (offline !== false) return "offline"
-	if (!Array.isArray(pendingList) || pendingList.length > 0) return "queue"
+	if (!Array.isArray(pendingList)) return "queue_unreadable"
+	if (pendingList.length > 0) return "queue"
 	return null
 }
 
@@ -81,6 +83,8 @@ export function switchMessage(result, __) {
 				return __("No connection. Switching cashier needs a connection.")
 			case "queue":
 				return __("Offline sales are not synced yet. Sync them before switching cashier.")
+			case "queue_unreadable":
+				return __("Could not read the offline sales on this register. Reload the page and try again.")
 			case "logout_failed":
 				return __("Could not sign out on the server. Check the connection and try again.")
 			default:
@@ -114,5 +118,19 @@ export function forgetLastActivity(storage = browserStorage()) {
 		storage.removeItem(IDLE_KEY)
 	} catch {
 		// ignored on purpose: nothing to forget without a storage
+	}
+}
+
+// Spec 060f: what value resolves to if it arrives before ms, null otherwise. value may be a
+// promise or a plain value. The only helper here that can reject: a rejection of value goes through.
+export async function withTimeout(value, ms) {
+	let timer = null
+	try {
+		const late = new Promise((resolve) => {
+			timer = setTimeout(() => resolve(null), ms)
+		})
+		return await Promise.race([value, late])
+	} finally {
+		if (timer !== null) clearTimeout(timer)
 	}
 }

@@ -107,10 +107,12 @@ import {
 	OWNER_LOGIN_URL,
 	PIN_LENGTH,
 	PIN_LOGIN_URL,
+	PIN_TIMEOUT_MS,
 	nextPinDigits,
 	pinMessage,
 	postPin,
 } from "@/utils/pinLogin"
+import { withTimeout } from "@/utils/pinRegister"
 import { onBeforeUnmount, ref } from "vue"
 
 const props = defineProps({
@@ -164,7 +166,7 @@ async function submit() {
 			case "ok": {
 				let user = null
 				try {
-					user = await pinSignedIn()
+					user = await withTimeout(pinSignedIn(), PIN_TIMEOUT_MS)
 				} catch {
 					user = null
 				}
@@ -184,7 +186,7 @@ async function submit() {
 			case "server_error": {
 				let user = null
 				try {
-					if (!before) user = await pinSignedIn()
+					if (!before) user = await withTimeout(pinSignedIn(), PIN_TIMEOUT_MS)
 				} catch {
 					user = null
 				}

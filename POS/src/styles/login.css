@@ -230,6 +230,43 @@
 	white-space: pre-line;
 }
 
+.korvex-login__notice {
+	display: grid;
+	gap: 10px;
+	justify-items: start;
+	padding: 12px 13px;
+	border: 1px solid rgba(255, 107, 111, 0.32);
+	border-radius: 10px;
+	background: rgba(255, 107, 111, 0.1);
+	color: #ffc7c9;
+	font-size: 12px;
+}
+
+.korvex-login__notice p {
+	margin: 0;
+}
+
+.korvex-login__retry {
+	min-height: 36px;
+	padding: 0 12px;
+	border: 1px solid rgba(255, 199, 201, 0.4);
+	border-radius: 8px;
+	background: transparent;
+	color: inherit;
+	font-size: 12px;
+	font-weight: 600;
+	cursor: pointer;
+}
+
+.korvex-login__retry:hover {
+	background: rgba(255, 199, 201, 0.12);
+}
+
+.korvex-login__retry:focus-visible {
+	outline: 3px solid #6672df;
+	outline-offset: 2px;
+}
+
 .korvex-login__card footer {
 	margin-top: 26px;
 	color: #8f99b9;
