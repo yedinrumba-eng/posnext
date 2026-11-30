@@ -31,7 +31,22 @@
 				<p>{{ __("Sign in to your register to continue.") }}</p>
 			</div>
 
-			<form class="korvex-login__form" @submit.prevent="submit">
+			<PinPad
+				v-if="pinState.mode === 'keypad'"
+				:key="pinState.key"
+				:device="pinState.device"
+				:cashiers="pinState.cashiers"
+				:initial-outcome="pinState.outcome"
+				@fallback="onPinFallback"
+				@reprobe="probePin"
+			/>
+
+			<form v-if="pinState.mode !== 'keypad'" class="korvex-login__form" @submit.prevent="submit">
+				<template v-if="pinState.notice">
+					<p role="status">{{ pinMessage(pinState.notice, __) }}</p>
+					<button type="button" @click="probePin()">{{ __("Try PIN again") }}</button>
+				</template>
+
 				<div v-if="session.login.error" class="korvex-login__error" role="alert">
 					<FeatherIcon name="alert-circle" aria-hidden="true" :stroke-width="2" />
 					<div>
@@ -104,13 +119,15 @@
 import { usePOSCartStore } from "@/stores/posCart"
 import { usePOSUIStore } from "@/stores/posUI"
 import { FeatherIcon } from "frappe-ui"
-import { onMounted, reactive, ref, watch } from "vue"
+import { onBeforeUnmount, onMounted, reactive, ref, watch } from "vue"
 import { useRouter } from "vue-router"
+import PinPad from "../components/PinPad.vue"
 import ShiftOpeningDialog from "../components/ShiftOpeningDialog.vue"
 import { useShift } from "../composables/useShift"
 import { session } from "../data/session"
 import { ensureCSRFToken } from "../utils/csrf"
 import { offlineWorker } from "../utils/offline/workerClient"
+import { PIN_CASHIERS_URL, pinMessage, postPin } from "../utils/pinLogin"
 
 const router = useRouter()
 const { shiftState } = useShift()
@@ -124,6 +141,16 @@ const loginForm = reactive({
 
 const showShiftDialog = ref(false)
 const showPassword = ref(false)
+
+const pinState = reactive({
+	mode: "password",
+	device: "",
+	cashiers: [],
+	outcome: null,
+	notice: null,
+	key: 0,
+	probing: false,
+})
 
 // Reset state when login page mounts
 onMounted(() => {
@@ -152,8 +179,54 @@ onMounted(() => {
 			isOpen: false,
 		}
 		localStorage.removeItem("pos_shift_data")
+		probePin()
 	}
+
+	window.addEventListener("online", onBackOnline)
 })
+
+onBeforeUnmount(() => {
+	window.removeEventListener("online", onBackOnline)
+})
+
+function onBackOnline() {
+	if (pinState.notice?.kind === "offline") {
+		probePin()
+	}
+}
+
+async function probePin() {
+	if (pinState.probing) return
+	pinState.probing = true
+	try {
+		const outcome = await postPin(PIN_CASHIERS_URL, {})
+		if (outcome.kind === "ok") {
+			pinState.mode = "keypad"
+			pinState.device = outcome.device
+			pinState.cashiers = outcome.cashiers
+			pinState.outcome = null
+			pinState.notice = null
+		} else if (outcome.kind === "device_locked") {
+			pinState.mode = "keypad"
+			pinState.cashiers = []
+			pinState.outcome = outcome
+		} else if (outcome.kind === "disabled" || outcome.kind === "device_invalid") {
+			pinState.mode = "password"
+			pinState.notice = null
+		} else {
+			pinState.mode = "password"
+			pinState.notice = outcome
+		}
+	} finally {
+		pinState.key += 1
+		pinState.probing = false
+	}
+}
+
+function onPinFallback(outcome) {
+	pinState.mode = "password"
+	pinState.notice = outcome?.kind === "device_invalid" ? outcome : null
+}
 
 function submit() {
 	if (!loginForm.email || !loginForm.password) {

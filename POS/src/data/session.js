@@ -60,3 +60,21 @@ export const session = reactive({
 	user: sessionUser(),
 	isLoggedIn: computed(() => !!session.user),
 })
+
+// After a PIN sign-in the server already set the session cookie. Force a fresh CSRF
+// token: after "Sign Out" window.csrf_token still holds the old session's token.
+export async function pinSignedIn() {
+	try {
+		await ensureCSRFToken({ forceRefresh: true, silent: true })
+	} catch {
+		// ignored on purpose: the session cookie is what matters
+	}
+	try {
+		await userResource.reload()
+	} catch {
+		// ignored on purpose: the cookie check below decides
+	}
+	userData.refresh()
+	session.user = sessionUser()
+	return session.user
+}

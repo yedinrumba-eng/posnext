@@ -267,8 +267,9 @@ describe("pin login helpers", () => {
 		)
 		for (const source of files) {
 			expect(source).not.toMatch(
-				/localStorage|sessionStorage|indexedDB|console\.|logger|document\.cookie|korvex_pos_device|<input/,
+				/localStorage|sessionStorage|indexedDB|console\.|logger|document\.cookie|<input/,
 			)
+			expect(source).not.toContain(["korvex", "pos", "device"].join("_"))
 			expect(source).not.toMatch(/\bpin\s*:/)
 		}
 	})
