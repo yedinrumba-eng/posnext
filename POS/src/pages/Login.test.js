@@ -6,6 +6,7 @@ import { nextTick } from "vue"
 const mocks = vi.hoisted(() => ({
 	clearCart: vi.fn(),
 	ensureCSRFToken: vi.fn(),
+	postPin: vi.fn(),
 	push: vi.fn(),
 	resetAllDialogs: vi.fn(),
 	resetLogin: vi.fn(),
@@ -44,6 +45,20 @@ vi.mock("../components/ShiftOpeningDialog.vue", () => ({
 	},
 }))
 
+vi.mock("../utils/pinLogin", async (importOriginal) => ({
+	...(await importOriginal()),
+	postPin: mocks.postPin,
+}))
+
+vi.mock("../components/PinPad.vue", () => ({
+	default: {
+		name: "PinPadStub",
+		props: ["device", "cashiers", "initialOutcome"],
+		emits: ["fallback", "reprobe"],
+		template: '<div data-testid="pin-pad" />',
+	},
+}))
+
 vi.mock("../data/session", async () => {
 	const { reactive } = await import("vue")
 	return {
@@ -79,7 +94,9 @@ vi.mock("frappe-ui", () => ({
 }))
 
 import ShiftOpeningDialog from "../components/ShiftOpeningDialog.vue"
+import PinPad from "../components/PinPad.vue"
 import { session } from "../data/session"
+import { PIN_CASHIERS_URL } from "../utils/pinLogin"
 import Login from "./Login.vue"
 
 enableAutoUnmount(afterEach)
@@ -107,6 +124,7 @@ function deferred() {
 describe("KORVEXCIO point-of-sale login", () => {
 	beforeEach(() => {
 		vi.resetAllMocks()
+		mocks.postPin.mockResolvedValue({ kind: "disabled" })
 		session.isLoggedIn = false
 		session.login.error = null
 		session.login.loading = false
@@ -252,5 +270,87 @@ describe("KORVEXCIO point-of-sale login", () => {
 		await nextTick()
 		expect(dialog.props("modelValue")).toBe(false)
 		expect(mocks.push).toHaveBeenCalledWith({ name: "POSSale" })
+	})
+
+	it("060a: probe ok shows the PIN pad instead of the form", async () => {
+		const cashiers = [{ id: "C1", name: "Ana" }]
+		mocks.postPin.mockResolvedValue({ kind: "ok", device: "Front", cashiers })
+		const wrapper = mountLogin()
+		await flushPromises()
+
+		expect(mocks.postPin).toHaveBeenCalledTimes(1)
+		expect(mocks.postPin).toHaveBeenCalledWith(PIN_CASHIERS_URL, {})
+		const pad = wrapper.getComponent(PinPad)
+		expect(pad.props("device")).toBe("Front")
+		expect(pad.props("cashiers")).toEqual(cashiers)
+		expect(pad.props("initialOutcome")).toBeNull()
+		expect(wrapper.find('input[name="email"]').exists()).toBe(false)
+		expect(wrapper.find("form").exists()).toBe(false)
+	})
+
+	it("060a: disabled and device_invalid keep the password form without notice", async () => {
+		for (const kind of ["disabled", "device_invalid"]) {
+			mocks.postPin.mockResolvedValue({ kind })
+			const wrapper = mountLogin()
+			await flushPromises()
+
+			expect(wrapper.findComponent(PinPad).exists()).toBe(false)
+			expect(wrapper.find('input[name="email"]').exists()).toBe(true)
+			expect(wrapper.find('[role="status"]').exists()).toBe(false)
+			wrapper.unmount()
+		}
+	})
+
+	it("060a: probe failure keeps the form with a notice and retries", async () => {
+		mocks.postPin.mockResolvedValue({ kind: "offline" })
+		const wrapper = mountLogin()
+		await flushPromises()
+
+		expect(wrapper.find('input[name="email"]').exists()).toBe(true)
+		expect(wrapper.get('[role="status"]').text()).toBe(
+			"No connection. Signing in needs a connection.",
+		)
+		expect(mocks.postPin).toHaveBeenCalledTimes(1)
+
+		const retry = wrapper
+			.findAll("button")
+			.find((button) => button.text() === "Try PIN again")
+		await retry.trigger("click")
+		await flushPromises()
+		expect(mocks.postPin).toHaveBeenCalledTimes(2)
+
+		window.dispatchEvent(new Event("online"))
+		await flushPromises()
+		expect(mocks.postPin).toHaveBeenCalledTimes(3)
+		for (const call of mocks.postPin.mock.calls) {
+			expect(call[0]).toBe(PIN_CASHIERS_URL)
+		}
+	})
+
+	it("060a: device_locked shows the PIN pad with that outcome", async () => {
+		const outcome = { kind: "device_locked", device: "Front" }
+		mocks.postPin.mockResolvedValue(outcome)
+		const wrapper = mountLogin()
+		await flushPromises()
+
+		const pad = wrapper.getComponent(PinPad)
+		expect(pad.props("initialOutcome")).toEqual(outcome)
+		expect(pad.props("cashiers")).toEqual([])
+		expect(wrapper.find('input[name="email"]').exists()).toBe(false)
+	})
+
+	it("060a: fallback from the pad shows the form", async () => {
+		mocks.postPin.mockResolvedValue({ kind: "ok", device: "Front", cashiers: [] })
+		const wrapper = mountLogin()
+		await flushPromises()
+
+		wrapper.getComponent(PinPad).vm.$emit("fallback", { kind: "device_invalid" })
+		await flushPromises()
+		expect(wrapper.find('input[name="email"]').exists()).toBe(true)
+		expect(wrapper.find("form").exists()).toBe(true)
+		expect(wrapper.get('[role="status"]').text()).toBe(
+			"This register is not enrolled for PIN sign-in. Ask the owner.",
+		)
+		expect(wrapper.findComponent(PinPad).exists()).toBe(false)
 	})
 })
