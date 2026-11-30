@@ -9,12 +9,14 @@ import { defineComponent, h } from "vue"
 const mocks = vi.hoisted(() => ({
 	clearCart: vi.fn(),
 	ensureCSRFToken: vi.fn(),
+	filterQueue: vi.fn(),
+	queue: { rows: [] },
 	replace: vi.fn(),
 	resetAllDialogs: vi.fn(),
 	resetUser: vi.fn(),
 	sessionUser: vi.fn(),
 	showWarning: vi.fn(),
-	sync: { isOffline: false, pendingInvoicesList: [], loadPendingInvoices: vi.fn() },
+	sync: { isOffline: false },
 }))
 
 vi.mock("@/router", () => ({
@@ -37,6 +39,10 @@ vi.mock("@/utils/csrf", () => ({
 	ensureCSRFToken: mocks.ensureCSRFToken,
 }))
 
+vi.mock("@/utils/offline/db", () => ({
+	db: { invoice_queue: { filter: mocks.filterQueue } },
+}))
+
 vi.mock("@/stores/posSync", () => ({
 	usePOSSyncStore: () => mocks.sync,
 }))
@@ -56,6 +62,7 @@ vi.mock("@/composables/useToast", () => ({
 import { session } from "@/data/session"
 import {
 	ACTIVITY_EVENTS,
+	IDLE_KEY,
 	IDLE_LIMIT_MS,
 	IDLE_TICK_MS,
 	LOGOUT_URL,
@@ -75,6 +82,7 @@ enableAutoUnmount(afterEach)
 const K30 = "No connection. Switching cashier needs a connection."
 const K31 = "Offline sales are not synced yet. Sync them before switching cashier."
 const K32 = "Could not sign out on the server. Check the connection and try again."
+const ELEVEN_MINUTES = 11 * 60000
 
 function memoryStorage(initial = {}) {
 	const data = new Map(Object.entries(initial))
@@ -96,12 +104,18 @@ function throwingStorage() {
 	return { getItem: boom, setItem: boom, removeItem: boom }
 }
 
-function markedStorage() {
-	return memoryStorage({ [PIN_REGISTER_KEY]: "1" })
+function markedStorage(extra = {}) {
+	return memoryStorage({ [PIN_REGISTER_KEY]: "1", ...extra })
 }
 
 function okFetch() {
 	return vi.fn().mockResolvedValue({ ok: true, status: 200 })
+}
+
+function queueFromRows() {
+	mocks.filterQueue.mockImplementation((predicate) => ({
+		toArray: async () => mocks.queue.rows.filter(predicate),
+	}))
 }
 
 function mountSwitch(options) {
@@ -130,11 +144,16 @@ async function settle() {
 	}
 }
 
+function setVisibility(state) {
+	Object.defineProperty(document, "visibilityState", { configurable: true, get: () => state })
+}
+
 describe("useCashierSwitch", () => {
 	beforeEach(() => {
 		vi.resetAllMocks()
-		mocks.sync.isOffline = false
-		mocks.sync.pendingInvoicesList = []
+		mocks.sync = { isOffline: false }
+		mocks.queue.rows = []
+		queueFromRows()
 		mocks.sessionUser.mockReturnValue(null)
 		session.user = "a@x"
 		window.csrf_token = undefined
@@ -143,6 +162,7 @@ describe("useCashierSwitch", () => {
 	afterEach(() => {
 		vi.useRealTimers()
 		vi.restoreAllMocks()
+		delete document.visibilityState
 		window.csrf_token = undefined
 	})
 
@@ -241,6 +261,7 @@ describe("useCashierSwitch", () => {
 
 	it("060e: without the mark nothing is wired", async () => {
 		const addListener = vi.spyOn(window, "addEventListener")
+		const addDocumentListener = vi.spyOn(document, "addEventListener")
 		const startTimer = vi.spyOn(globalThis, "setInterval")
 		const fetchImpl = vi.fn()
 		const { api } = mountSwitch({ storage: memoryStorage(), fetchImpl })
@@ -248,21 +269,28 @@ describe("useCashierSwitch", () => {
 		expect(api.pinRegister).toBe(false)
 		const activity = addListener.mock.calls.filter(([type]) => ACTIVITY_EVENTS.includes(type))
 		expect(activity).toHaveLength(0)
+		const visibility = addDocumentListener.mock.calls.filter(
+			([type]) => type === "visibilitychange",
+		)
+		expect(visibility).toHaveLength(0)
 		expect(startTimer.mock.calls.filter((call) => call[1] === IDLE_TICK_MS)).toHaveLength(0)
 
 		expect(await api.switchCashier("manual")).toBe("off")
 		expect(await api.switchCashier("idle")).toBe("off")
 		expect(fetchImpl).not.toHaveBeenCalled()
-		expect(mocks.sync.loadPendingInvoices).not.toHaveBeenCalled()
+		expect(mocks.filterQueue).not.toHaveBeenCalled()
 		expect(mocks.replace).not.toHaveBeenCalled()
 		expect(mocks.showWarning).not.toHaveBeenCalled()
 	})
 
 	it("060e: manual switch signs out and goes to the PIN screen", async () => {
 		const order = []
-		mocks.sync.loadPendingInvoices.mockImplementation(async () => {
-			order.push("queue")
-		})
+		mocks.filterQueue.mockImplementation((predicate) => ({
+			toArray: async () => {
+				order.push("queue")
+				return mocks.queue.rows.filter(predicate)
+			},
+		}))
 		mocks.ensureCSRFToken.mockImplementation(async () => {
 			order.push("csrf")
 			window.csrf_token = "test-only-token"
@@ -277,6 +305,7 @@ describe("useCashierSwitch", () => {
 		mocks.replace.mockImplementation(async () => {
 			order.push(session.user === null ? "route" : "route-with-user")
 		})
+		mocks.queue.rows = [{ synced: true }]
 		const { api } = mountSwitch({ storage: markedStorage(), fetchImpl })
 		expect(api.pinRegister).toBe(true)
 
@@ -304,18 +333,11 @@ describe("useCashierSwitch", () => {
 		expect(mocks.showWarning).toHaveBeenLastCalledWith(K30)
 
 		mocks.sync.isOffline = false
-		mocks.sync.loadPendingInvoices.mockImplementation(async () => {
-			mocks.sync.pendingInvoicesList = [{ synced: false, sync_failed: true }]
-		})
+		mocks.queue.rows = [{ synced: true }, { synced: false, sync_failed: true }]
 		expect(await api.switchCashier("manual")).toBe("queue")
 		expect(mocks.showWarning).toHaveBeenLastCalledWith(K31)
 
-		mocks.sync.pendingInvoicesList = []
-		mocks.sync.loadPendingInvoices.mockRejectedValue(new Error("indexeddb down"))
-		expect(await api.switchCashier("manual")).toBe("queue")
-		expect(mocks.showWarning).toHaveBeenLastCalledWith(K31)
-
-		expect(mocks.showWarning).toHaveBeenCalledTimes(3)
+		expect(mocks.showWarning).toHaveBeenCalledTimes(2)
 		expect(fetchImpl).not.toHaveBeenCalled()
 		expect(mocks.clearCart).not.toHaveBeenCalled()
 		expect(mocks.replace).not.toHaveBeenCalled()
@@ -399,18 +421,18 @@ describe("useCashierSwitch", () => {
 
 		await vi.advanceTimersByTimeAsync(IDLE_LIMIT_MS)
 		await settle()
-		expect(mocks.sync.loadPendingInvoices).toHaveBeenCalled()
+		expect(mocks.filterQueue).toHaveBeenCalled()
 		expect(fetchImpl).not.toHaveBeenCalled()
 
 		mocks.sync.isOffline = false
-		mocks.sync.pendingInvoicesList = [{ synced: false }]
+		mocks.queue.rows = [{ synced: false }]
 		await vi.advanceTimersByTimeAsync(IDLE_TICK_MS)
 		await settle()
 		expect(fetchImpl).not.toHaveBeenCalled()
 		expect(mocks.replace).not.toHaveBeenCalled()
 		expect(mocks.showWarning).not.toHaveBeenCalled()
 
-		mocks.sync.pendingInvoicesList = []
+		mocks.queue.rows = []
 		await vi.advanceTimersByTimeAsync(IDLE_TICK_MS)
 		await settle()
 		expect(fetchImpl).toHaveBeenCalledTimes(1)
@@ -421,6 +443,8 @@ describe("useCashierSwitch", () => {
 	it("060e: unmount removes the timer and listeners", () => {
 		const addListener = vi.spyOn(window, "addEventListener")
 		const removeListener = vi.spyOn(window, "removeEventListener")
+		const addDocumentListener = vi.spyOn(document, "addEventListener")
+		const removeDocumentListener = vi.spyOn(document, "removeEventListener")
 		const startTimer = vi.spyOn(globalThis, "setInterval")
 		const stopTimer = vi.spyOn(globalThis, "clearInterval")
 		const { wrapper } = mountSwitch({ storage: markedStorage(), fetchImpl: okFetch() })
@@ -430,6 +454,8 @@ describe("useCashierSwitch", () => {
 		for (const call of added) {
 			expect(call[2]).toEqual({ capture: true, passive: true })
 		}
+		const visible = addDocumentListener.mock.calls.filter(([type]) => type === "visibilitychange")
+		expect(visible).toHaveLength(1)
 		const timerIndex = startTimer.mock.calls.findIndex((call) => call[1] === IDLE_TICK_MS)
 		expect(timerIndex).toBeGreaterThanOrEqual(0)
 		const timerId = startTimer.mock.results[timerIndex].value
@@ -440,6 +466,11 @@ describe("useCashierSwitch", () => {
 		for (const [type, handler] of added) {
 			expect(removed).toContainEqual([type, handler, { capture: true }])
 		}
+		const removedVisible = removeDocumentListener.mock.calls.filter(
+			([type]) => type === "visibilitychange",
+		)
+		expect(removedVisible).toHaveLength(1)
+		expect(removedVisible[0][1]).toBe(visible[0][1])
 		expect(stopTimer).toHaveBeenCalledWith(timerId)
 	})
 
@@ -450,5 +481,96 @@ describe("useCashierSwitch", () => {
 		expect(source).toContain("data-switch-cashier")
 		expect(source).toContain('v-if="isPinRegisterMode"')
 		expect(source.split("session.logout.submit()").length - 1).toBe(2)
+	})
+
+	it("060e: queue read fails closed and ignores the store", async () => {
+		const loadPendingInvoices = vi.fn().mockResolvedValue(undefined)
+		mocks.sync = { isOffline: false, pendingInvoicesList: [], loadPendingInvoices }
+		const fetchImpl = okFetch()
+		const { api } = mountSwitch({ storage: markedStorage(), fetchImpl })
+
+		const closed = new Error("Database has been closed")
+		closed.name = "DatabaseClosedError"
+		mocks.filterQueue.mockImplementationOnce(() => ({
+			toArray: () => Promise.reject(closed),
+		}))
+		expect(await api.switchCashier("manual")).toBe("queue")
+		expect(mocks.showWarning).toHaveBeenLastCalledWith(K31)
+
+		mocks.queue.rows = [{ synced: false }]
+		expect(await api.switchCashier("manual")).toBe("queue")
+
+		expect(fetchImpl).not.toHaveBeenCalled()
+		expect(loadPendingInvoices).not.toHaveBeenCalled()
+		expect(mocks.replace).not.toHaveBeenCalled()
+		expect(session.user).toBe("a@x")
+	})
+
+	it("060e: a touch after ten idle minutes switches instead of resetting", async () => {
+		// The idle tick stays a real interval: the clock moves 11 minutes and no tick runs.
+		vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] })
+
+		const late = okFetch()
+		const first = mountSwitch({ storage: markedStorage(), fetchImpl: late })
+		vi.advanceTimersByTime(ELEVEN_MINUTES)
+		expect(late).not.toHaveBeenCalled()
+		window.dispatchEvent(new Event("pointerdown"))
+		await settle()
+		expect(late).toHaveBeenCalledTimes(1)
+		expect(mocks.replace).toHaveBeenCalledWith({ name: "Login" })
+		first.wrapper.unmount()
+
+		mocks.replace.mockClear()
+		session.user = "a@x"
+		mocks.sync.isOffline = true
+		const storage = markedStorage()
+		const offline = okFetch()
+		mountSwitch({ storage, fetchImpl: offline })
+		vi.advanceTimersByTime(ELEVEN_MINUTES)
+		window.dispatchEvent(new Event("pointerdown"))
+		await settle()
+		expect(offline).not.toHaveBeenCalled()
+		expect(mocks.replace).not.toHaveBeenCalled()
+		expect(mocks.showWarning).not.toHaveBeenCalled()
+		expect(session.user).toBe("a@x")
+		expect(storage.getItem(IDLE_KEY)).toBe(String(Date.now()))
+
+		const reads = mocks.filterQueue.mock.calls.length
+		window.dispatchEvent(new Event("pointerdown"))
+		await settle()
+		expect(mocks.filterQueue.mock.calls.length).toBe(reads)
+	})
+
+	it("060e: the idle clock survives a remount and is checked when the tab comes back", async () => {
+		// The idle tick stays a real interval: the clock moves 11 minutes and no tick runs.
+		vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] })
+
+		const stale = okFetch()
+		const old = markedStorage({ [IDLE_KEY]: String(Date.now() - ELEVEN_MINUTES) })
+		const remounted = mountSwitch({ storage: old, fetchImpl: stale })
+		await settle()
+		expect(stale).toHaveBeenCalledTimes(1)
+		expect(mocks.replace).toHaveBeenCalledWith({ name: "Login" })
+		remounted.wrapper.unmount()
+
+		mocks.replace.mockClear()
+		session.user = "a@x"
+		const storage = markedStorage({ [IDLE_KEY]: String(Date.now()) })
+		const back = okFetch()
+		mountSwitch({ storage, fetchImpl: back })
+		await settle()
+		expect(back).not.toHaveBeenCalled()
+		vi.advanceTimersByTime(ELEVEN_MINUTES)
+
+		setVisibility("hidden")
+		document.dispatchEvent(new Event("visibilitychange"))
+		await settle()
+		expect(back).not.toHaveBeenCalled()
+
+		setVisibility("visible")
+		document.dispatchEvent(new Event("visibilitychange"))
+		await settle()
+		expect(back).toHaveBeenCalledTimes(1)
+		expect(mocks.replace).toHaveBeenCalledWith({ name: "Login" })
 	})
 })

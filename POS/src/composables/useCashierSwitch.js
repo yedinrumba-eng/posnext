@@ -3,6 +3,7 @@ import router from "@/router"
 import { session, sessionUser } from "@/data/session"
 import { userResource } from "@/data/user"
 import { ensureCSRFToken } from "@/utils/csrf"
+import { db } from "@/utils/offline/db"
 import { usePOSSyncStore } from "@/stores/posSync"
 import { usePOSCartStore } from "@/stores/posCart"
 import { usePOSUIStore } from "@/stores/posUI"
@@ -13,11 +14,14 @@ import {
 	IDLE_TICK_MS,
 	confirmServerLogout,
 	isPinRegister,
+	readLastActivity,
 	switchBlock,
 	switchMessage,
+	writeLastActivity,
 } from "@/utils/pinRegister"
 
 const WARNED_RESULTS = ["offline", "queue", "logout_failed"]
+const KEEP_SESSION_RESULTS = ["offline", "queue"]
 
 // Spec 060e: on a PIN register, leaving the sale goes back to the PIN screen only when
 // there is a connection, the offline queue is empty and the server confirmed the logout.
@@ -32,14 +36,36 @@ export function useCashierSwitch({ storage, fetchImpl } = {}) {
 	let lastActivity = 0
 	let idleTimer = null
 
-	function markActivity() {
+	function touch() {
 		lastActivity = Date.now()
+		writeLastActivity(lastActivity, storage)
 	}
 
+	function expired() {
+		return Date.now() - lastActivity >= IDLE_LIMIT_MS
+	}
+
+	// A touch after the limit switches instead of restarting the clock (spec 060e round 2).
+	async function markActivity() {
+		if (!expired()) {
+			touch()
+			return
+		}
+		const result = await switchCashier("idle")
+		if (KEEP_SESSION_RESULTS.includes(result)) touch()
+	}
+
+	function onVisibilityChange() {
+		if (document.visibilityState !== "visible") return
+		lastActivity = Math.max(lastActivity, readLastActivity(storage) ?? 0)
+		if (expired()) switchCashier("idle")
+	}
+
+	// Same table and filter the sync reads. A failed read returns null: the switch fails closed.
 	async function pendingList() {
 		try {
-			await sync.loadPendingInvoices()
-			return sync.pendingInvoicesList
+			const rows = await db.invoice_queue.filter((inv) => !inv.synced).toArray()
+			return Array.isArray(rows) ? rows : null
 		} catch {
 			return null
 		}
@@ -79,18 +105,23 @@ export function useCashierSwitch({ storage, fetchImpl } = {}) {
 
 	if (pinRegister) {
 		onMounted(() => {
-			lastActivity = Date.now()
+			const stored = readLastActivity(storage)
+			if (stored !== null && stored <= Date.now()) lastActivity = stored
+			else touch()
 			for (const type of ACTIVITY_EVENTS) {
 				window.addEventListener(type, markActivity, { capture: true, passive: true })
 			}
+			document.addEventListener("visibilitychange", onVisibilityChange)
 			idleTimer = setInterval(() => {
-				if (Date.now() - lastActivity >= IDLE_LIMIT_MS) switchCashier("idle")
+				if (expired()) switchCashier("idle")
 			}, IDLE_TICK_MS)
+			if (expired()) switchCashier("idle")
 		})
 		onBeforeUnmount(() => {
 			for (const type of ACTIVITY_EVENTS) {
 				window.removeEventListener(type, markActivity, { capture: true })
 			}
+			document.removeEventListener("visibilitychange", onVisibilityChange)
 			if (idleTimer !== null) clearInterval(idleTimer)
 			idleTimer = null
 		})

@@ -1,6 +1,7 @@
 import { PIN_TIMEOUT_MS } from "./pinLogin"
 
 export const PIN_REGISTER_KEY = "korvex_pin_register"
+export const IDLE_KEY = "korvex_pin_last_activity"
 export const IDLE_LIMIT_MS = 600000
 export const IDLE_TICK_MS = 15000
 export const LOGOUT_URL = "/api/method/logout"
@@ -39,6 +40,7 @@ export function isPinRegister(storage = browserStorage()) {
 }
 
 // Fails closed: an unknown connection state or an unreadable queue blocks the switch.
+// A null list means "the queue could not be read": callers pass null, never [], when the read fails.
 export function switchBlock(offline, pendingList) {
 	if (offline !== false) return "offline"
 	if (!Array.isArray(pendingList) || pendingList.length > 0) return "queue"
@@ -86,5 +88,31 @@ export function switchMessage(result, __) {
 		}
 	} catch {
 		return ""
+	}
+}
+
+// The idle clock only stores a number of milliseconds, so a reload does not restart it.
+export function readLastActivity(storage = browserStorage()) {
+	try {
+		const value = Number.parseInt(storage.getItem(IDLE_KEY), 10)
+		return Number.isSafeInteger(value) && value >= 0 ? value : null
+	} catch {
+		return null
+	}
+}
+
+export function writeLastActivity(ms, storage = browserStorage()) {
+	try {
+		storage.setItem(IDLE_KEY, String(ms))
+	} catch {
+		// ignored on purpose: the clock in memory still counts
+	}
+}
+
+export function forgetLastActivity(storage = browserStorage()) {
+	try {
+		storage.removeItem(IDLE_KEY)
+	} catch {
+		// ignored on purpose: nothing to forget without a storage
 	}
 }

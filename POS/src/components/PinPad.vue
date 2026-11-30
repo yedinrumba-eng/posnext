@@ -102,7 +102,7 @@
 </template>
 
 <script setup>
-import { pinSignedIn } from "@/data/session"
+import { pinSignedIn, sessionUser } from "@/data/session"
 import {
 	OWNER_LOGIN_URL,
 	PIN_LENGTH,
@@ -155,6 +155,7 @@ async function submit() {
 	digits.value = ""
 	busy.value = true
 	try {
+		const before = sessionUser()
 		const result = await postPin(PIN_LOGIN_URL, {
 			cashier: selected.value.id,
 			pin_secret: secret,
@@ -183,11 +184,12 @@ async function submit() {
 			case "server_error": {
 				let user = null
 				try {
-					user = await pinSignedIn()
+					if (!before) user = await pinSignedIn()
 				} catch {
 					user = null
 				}
-				if (!user) outcome.value = result
+				if (before) outcome.value = { kind: "session_active" }
+				else if (!user) outcome.value = result
 				break
 			}
 			default:

@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 const mocks = vi.hoisted(() => ({
 	pinSignedIn: vi.fn(),
 	postPin: vi.fn(),
+	sessionUser: vi.fn(),
 }))
 
 vi.mock("@/utils/pinLogin", async (importOriginal) => ({
@@ -14,6 +15,7 @@ vi.mock("@/utils/pinLogin", async (importOriginal) => ({
 
 vi.mock("@/data/session", () => ({
 	pinSignedIn: mocks.pinSignedIn,
+	sessionUser: mocks.sessionUser,
 }))
 
 import { PIN_LOGIN_URL } from "@/utils/pinLogin"
@@ -315,5 +317,23 @@ describe("PinPad", () => {
 		expect(link.attributes("href")).toBe("/login?redirect-to=%2Fpos")
 		expect(link.text()).toBe("Owner sign-in")
 		expect(locked.find("[data-key]").exists()).toBe(false)
+	})
+
+	it("060e: a cut answer never adopts a session that was already there", async () => {
+		mocks.sessionUser.mockReturnValue("a@x")
+		mocks.pinSignedIn.mockResolvedValue("a@x")
+		const wrapper = mountPad()
+		await choose(wrapper)
+		for (const kind of ["offline", "server_error"]) {
+			mocks.postPin.mockResolvedValueOnce({ kind })
+			await press(wrapper, ["5", "5", "5", "5", "5", "5"])
+			await flushPromises()
+			expect(wrapper.get('[role="alert"]').text()).toBe(
+				"Someone is already signed in on this register. Reload the page.",
+			)
+			expect(wrapper.findAll("button").some((b) => b.text() === "Reload page")).toBe(true)
+		}
+		expect(mocks.postPin).toHaveBeenCalledTimes(2)
+		expect(mocks.pinSignedIn).not.toHaveBeenCalled()
 	})
 })

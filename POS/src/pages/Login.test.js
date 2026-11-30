@@ -375,4 +375,17 @@ describe("KORVEXCIO point-of-sale login", () => {
 			localStorage.clear()
 		}
 	})
+
+	it("060e: the PIN screen forgets the idle clock", async () => {
+		const KEY = "korvex_pin_last_activity"
+		localStorage.clear()
+		try {
+			localStorage.setItem(KEY, "1700000000000")
+			mountLogin()
+			await flushPromises()
+			expect(localStorage.getItem(KEY)).toBeNull()
+		} finally {
+			localStorage.clear()
+		}
+	})
 })

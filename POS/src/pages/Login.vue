@@ -128,7 +128,7 @@ import { session } from "../data/session"
 import { ensureCSRFToken } from "../utils/csrf"
 import { offlineWorker } from "../utils/offline/workerClient"
 import { PIN_CASHIERS_URL, pinMessage, postPin } from "../utils/pinLogin"
-import { rememberPinRegister } from "../utils/pinRegister"
+import { forgetLastActivity, rememberPinRegister } from "../utils/pinRegister"
 
 const router = useRouter()
 const { shiftState } = useShift()
@@ -180,6 +180,7 @@ onMounted(() => {
 			isOpen: false,
 		}
 		localStorage.removeItem("pos_shift_data")
+		forgetLastActivity()
 		probePin()
 	}
 
