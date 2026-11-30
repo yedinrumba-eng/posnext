@@ -353,4 +353,26 @@ describe("KORVEXCIO point-of-sale login", () => {
 		)
 		expect(wrapper.findComponent(PinPad).exists()).toBe(false)
 	})
+
+	it("060e: the probe marks and clears the PIN register", async () => {
+		const KEY = "korvex_pin_register"
+		localStorage.clear()
+		try {
+			const steps = [
+				[{ kind: "ok", device: "Front", cashiers: [] }, "1"],
+				[{ kind: "offline" }, "1"],
+				[{ kind: "disabled" }, null],
+				[{ kind: "offline" }, null],
+			]
+			for (const [outcome, expected] of steps) {
+				mocks.postPin.mockResolvedValue(outcome)
+				const wrapper = mountLogin()
+				await flushPromises()
+				expect(localStorage.getItem(KEY)).toBe(expected)
+				wrapper.unmount()
+			}
+		} finally {
+			localStorage.clear()
+		}
+	})
 })

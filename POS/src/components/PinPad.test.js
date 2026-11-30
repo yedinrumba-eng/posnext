@@ -272,4 +272,48 @@ describe("PinPad", () => {
 			for (const spy of spies) spy.mockRestore()
 		}
 	})
+
+	it("060e: a cut answer with a live session goes on like a sign-in", async () => {
+		for (const kind of ["server_error", "offline"]) {
+			const wrapper = mountPad()
+			await choose(wrapper)
+			mocks.postPin.mockResolvedValueOnce({ kind })
+			mocks.pinSignedIn.mockResolvedValueOnce("a@x")
+			await press(wrapper, ["3", "3", "3", "3", "3", "3"])
+			await flushPromises()
+			expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+			wrapper.unmount()
+		}
+		expect(mocks.pinSignedIn).toHaveBeenCalledTimes(2)
+	})
+
+	it("060e: a cut answer without a session keeps the message", async () => {
+		const wrapper = mountPad()
+		await choose(wrapper)
+		mocks.postPin.mockResolvedValueOnce({ kind: "server_error" })
+		mocks.pinSignedIn.mockResolvedValueOnce(null)
+		await press(wrapper, ["4", "4", "4", "4", "4", "4"])
+		await flushPromises()
+		expect(wrapper.get('[role="alert"]').text()).toBe(
+			"The server had a problem. Try again in a moment.",
+		)
+
+		mocks.postPin.mockResolvedValueOnce({ kind: "offline" })
+		mocks.pinSignedIn.mockRejectedValueOnce(new Error("network down"))
+		await press(wrapper, ["4", "4", "4", "4", "4", "4"])
+		await flushPromises()
+		expect(wrapper.get('[role="alert"]').text()).toBe(
+			"No connection. Signing in needs a connection.",
+		)
+		expect(mocks.pinSignedIn).toHaveBeenCalledTimes(2)
+		expect(wrapper.find('[data-key="1"]').exists()).toBe(true)
+	})
+
+	it("060e: locked register offers owner sign-in", () => {
+		const locked = mountPad({ initialOutcome: { kind: "device_locked", device: "Front" } })
+		const link = locked.get("a")
+		expect(link.attributes("href")).toBe("/login?redirect-to=%2Fpos")
+		expect(link.text()).toBe("Owner sign-in")
+		expect(locked.find("[data-key]").exists()).toBe(false)
+	})
 })
