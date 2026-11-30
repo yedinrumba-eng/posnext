@@ -128,6 +128,7 @@ import { session } from "../data/session"
 import { ensureCSRFToken } from "../utils/csrf"
 import { offlineWorker } from "../utils/offline/workerClient"
 import { PIN_CASHIERS_URL, pinMessage, postPin } from "../utils/pinLogin"
+import { rememberPinRegister } from "../utils/pinRegister"
 
 const router = useRouter()
 const { shiftState } = useShift()
@@ -200,6 +201,7 @@ async function probePin() {
 	pinState.probing = true
 	try {
 		const outcome = await postPin(PIN_CASHIERS_URL, {})
+		rememberPinRegister(outcome.kind)
 		if (outcome.kind === "ok") {
 			pinState.mode = "keypad"
 			pinState.device = outcome.device

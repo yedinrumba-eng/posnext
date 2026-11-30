@@ -189,6 +189,16 @@
 						</svg>
 						<span>{{ __("Close Shift") }}</span>
 					</button>
+					<button
+						type="button"
+						data-switch-cashier
+						v-if="isPinRegisterMode"
+						:disabled="cashierSwitching"
+						@click="uiStore.showLogoutDialog = true"
+						class="w-full text-start px-4 py-2.5 text-sm text-gray-700 hover:bg-orange-50 flex items-center gap-3 transition-colors"
+					>
+						<span>{{ __("Switch cashier") }}</span>
+					</button>
 				</template>
 			</POSHeader>
 
@@ -1061,6 +1071,7 @@ import { useAppOrdersStore } from "@/stores/appOrders";
 import { fulfillmentText } from "@/utils/appOrders";
 import { createAppOrderCharger } from "@/utils/appOrderCharge";
 import { offlineKitchenRows, serverKitchenRows } from "@/utils/kitchenOrder";
+import { useCashierSwitch } from "@/composables/useCashierSwitch";
 
 // Initialize stores
 const cartStore = usePOSCartStore();
@@ -1091,6 +1102,7 @@ const {
 
 // Initialize toast
 const { showSuccess, showError, showWarning } = useToast();
+const { pinRegister: isPinRegisterMode, switching: cashierSwitching, switchCashier } = useCashierSwitch();
 
 // Initialize logger
 const log = logger.create("POSSale");
@@ -1827,7 +1839,8 @@ function handleShiftClosed() {
 		logoutAfterClose.value = false;
 		// Clear all dialog states to prevent stale state on next login
 		uiStore.resetAllDialogs();
-		session.logout.submit();
+		if (isPinRegisterMode) switchCashier("manual");
+		else session.logout.submit();
 	} else {
 		setTimeout(() => {
 			uiStore.showOpenShiftDialog = true;
@@ -2248,6 +2261,10 @@ function formatCurrency(amount) {
 
 function confirmLogout() {
 	logoutAfterClose.value = false;
+	if (isPinRegisterMode) {
+		switchCashier("manual");
+		return;
+	}
 	// Clear cart to prevent stale items on next login
 	cartStore.clearCart();
 	// Clear all dialog states to prevent stale state on next login

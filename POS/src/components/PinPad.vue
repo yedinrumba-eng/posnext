@@ -12,6 +12,9 @@
 			>
 				{{ __("Try again") }}
 			</button>
+			<a :href="OWNER_LOGIN_URL" class="pinpad__link text-sm">
+				{{ __("Owner sign-in") }}
+			</a>
 		</div>
 
 		<!-- Cashier list -->
@@ -176,6 +179,17 @@ async function submit() {
 			case "device_invalid":
 				emit("fallback", result)
 				break
+			case "offline":
+			case "server_error": {
+				let user = null
+				try {
+					user = await pinSignedIn()
+				} catch {
+					user = null
+				}
+				if (!user) outcome.value = result
+				break
+			}
 			default:
 				outcome.value = result
 		}
@@ -201,7 +215,8 @@ onBeforeUnmount(() => {
 	color: #111522;
 	border: 1px solid rgba(168, 176, 207, 0.2);
 }
-.pinpad__key:disabled {
+.pinpad__key:disabled,
+.pinpad__link:disabled {
 	opacity: 0.64;
 	cursor: not-allowed;
 }

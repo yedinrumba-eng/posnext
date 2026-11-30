@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { enableAutoUnmount, flushPromises, mount } from "@vue/test-utils"
 import { readFileSync } from "node:fs"
+import { dirname, resolve } from "node:path"
+import { fileURLToPath } from "node:url"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { defineComponent, h } from "vue"
 
@@ -442,7 +444,8 @@ describe("useCashierSwitch", () => {
 	})
 
 	it("060e: POSSale wires the switch only in PIN mode", () => {
-		const source = readFileSync(new URL("../pages/POSSale.vue", import.meta.url), "utf8")
+		const here = dirname(fileURLToPath(import.meta.url))
+		const source = readFileSync(resolve(here, "../pages/POSSale.vue"), "utf8")
 		expect(source).toContain("useCashierSwitch()")
 		expect(source).toContain("data-switch-cashier")
 		expect(source).toContain('v-if="isPinRegisterMode"')
