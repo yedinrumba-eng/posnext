@@ -180,7 +180,6 @@ onMounted(() => {
 			isOpen: false,
 		}
 		localStorage.removeItem("pos_shift_data")
-		forgetLastActivity()
 		probePin()
 	}
 
@@ -247,6 +246,7 @@ watch(
 	() => session.isLoggedIn,
 	async (isLoggedIn) => {
 		if (isLoggedIn) {
+			forgetLastActivity()
 			// Initialize CSRF token after successful login
 			try {
 				console.log("User logged in, initializing CSRF token...")

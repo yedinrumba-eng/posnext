@@ -13,6 +13,7 @@ import {
 	IDLE_LIMIT_MS,
 	IDLE_TICK_MS,
 	confirmServerLogout,
+	forgetLastActivity,
 	isPinRegister,
 	readLastActivity,
 	switchBlock,
@@ -79,6 +80,7 @@ export function useCashierSwitch({ storage, fetchImpl } = {}) {
 		}
 		const confirmed = await confirmServerLogout({ fetchImpl, csrfToken: window.csrf_token })
 		if (!confirmed || sessionUser() !== null) return "logout_failed"
+		forgetLastActivity(storage)
 		cart.clearCart()
 		ui.resetAllDialogs()
 		userResource.reset()

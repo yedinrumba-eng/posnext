@@ -573,4 +573,19 @@ describe("useCashierSwitch", () => {
 		expect(back).toHaveBeenCalledTimes(1)
 		expect(mocks.replace).toHaveBeenCalledWith({ name: "Login" })
 	})
+
+	it("060e: only a confirmed logout clears the idle clock", async () => {
+		const stamp = String(Date.now())
+		const confirmed = markedStorage({ [IDLE_KEY]: stamp })
+		const ok = mountSwitch({ storage: confirmed, fetchImpl: okFetch() })
+		expect(await ok.api.switchCashier("manual")).toBe("switched")
+		expect(confirmed.getItem(IDLE_KEY)).toBeNull()
+
+		session.user = "a@x"
+		const refused = markedStorage({ [IDLE_KEY]: stamp })
+		const failing = vi.fn().mockResolvedValue({ ok: false, status: 500 })
+		const kept = mountSwitch({ storage: refused, fetchImpl: failing })
+		expect(await kept.api.switchCashier("manual")).toBe("logout_failed")
+		expect(refused.getItem(IDLE_KEY)).toBe(stamp)
+	})
 })

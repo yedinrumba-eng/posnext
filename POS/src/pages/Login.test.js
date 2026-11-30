@@ -376,14 +376,34 @@ describe("KORVEXCIO point-of-sale login", () => {
 		}
 	})
 
-	it("060e: the PIN screen forgets the idle clock", async () => {
+	it("060e: a new session clears the idle clock", async () => {
 		const KEY = "korvex_pin_last_activity"
 		localStorage.clear()
 		try {
 			localStorage.setItem(KEY, "1700000000000")
 			mountLogin()
 			await flushPromises()
+			expect(localStorage.getItem(KEY)).toBe("1700000000000")
+
+			session.isLoggedIn = true
+			await flushPromises()
 			expect(localStorage.getItem(KEY)).toBeNull()
+		} finally {
+			localStorage.clear()
+		}
+	})
+
+	it("060e: no network at mount keeps the idle mark", async () => {
+		const KEY = "korvex_pin_last_activity"
+		localStorage.clear()
+		try {
+			localStorage.setItem(KEY, "1700000000000")
+			mocks.postPin.mockResolvedValue({ kind: "offline" })
+			mountLogin()
+			await flushPromises()
+			expect(session.isLoggedIn).toBe(false)
+			expect(mocks.postPin).toHaveBeenCalledTimes(1)
+			expect(localStorage.getItem(KEY)).toBe("1700000000000")
 		} finally {
 			localStorage.clear()
 		}
