@@ -41,6 +41,7 @@ describe("pin login helpers", () => {
 		expect(init.method).toBe("POST")
 		expect(init.credentials).toBe("same-origin")
 		expect(init.cache).toBe("no-store")
+		expect(init.redirect).toBe("error")
 		expect(init.headers["Content-Type"]).toBe("application/json")
 		expect(JSON.parse(init.body)).toEqual({ cashier: "CASH-1", pin_secret: "000000" })
 		expect(Object.keys(JSON.parse(init.body)).sort()).toEqual(["cashier", "pin_secret"])
@@ -271,6 +272,10 @@ describe("pin login helpers", () => {
 			)
 			expect(source).not.toContain(["korvex", "pos", "device"].join("_"))
 			expect(source).not.toMatch(/\bpin\s*:/)
+		}
+		// The login card is dark: light-page Tailwind colors made the pad invisible.
+		for (const name of ["text-gray-900", "text-blue-700", "bg-gray-900"]) {
+			expect(files[1]).not.toContain(name)
 		}
 	})
 })

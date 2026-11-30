@@ -195,6 +195,15 @@ describe("PinPad", () => {
 		expect(wrapper.get('[role="alert"]').text()).toBe(
 			"The server had a problem. Try again in a moment.",
 		)
+
+		mocks.pinSignedIn.mockRejectedValueOnce(new Error("network down"))
+		await press(wrapper, ["2", "2", "2", "2", "2", "2"])
+		await flushPromises()
+		expect(mocks.pinSignedIn).toHaveBeenCalledTimes(3)
+		expect(wrapper.get('[role="alert"]').text()).toBe(
+			"The server had a problem. Try again in a moment.",
+		)
+		expect(wrapper.find('[data-key="1"]').exists()).toBe(true)
 	})
 
 	it("060a: server states fall back, re-check or ask to reload", async () => {

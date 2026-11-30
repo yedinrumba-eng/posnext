@@ -68,7 +68,7 @@ export async function postPin(url, body, options = {}) {
 			response = await fetchImpl(url, {
 				method: "POST",
 				credentials: "same-origin",
-				cache: "no-store",
+				cache: "no-store", redirect: "error",
 				headers: { "Content-Type": "application/json", Accept: "application/json" },
 				body: JSON.stringify(body),
 				signal: controller.signal,

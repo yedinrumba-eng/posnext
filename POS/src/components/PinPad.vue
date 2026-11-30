@@ -1,13 +1,13 @@
 <template>
-	<section class="mx-auto flex w-full max-w-sm flex-col gap-4 p-4 text-center">
+	<section class="pinpad mx-auto flex w-full max-w-sm flex-col gap-4 p-4 text-center">
 		<!-- Register locked: no list, no keypad -->
 		<div v-if="outcome?.kind === 'device_locked'" class="flex flex-col gap-4">
-			<p role="alert" class="rounded-lg bg-red-50 p-3 text-sm text-red-700">
+			<p role="alert" class="pinpad__alert rounded-lg p-3 text-sm">
 				{{ pinMessage(outcome, __) }}
 			</p>
 			<button
 				type="button"
-				class="rounded-lg bg-gray-900 px-4 py-3 text-base font-semibold text-white"
+				class="pinpad__key rounded-lg px-4 py-3 text-base font-semibold"
 				@click="emit('reprobe')"
 			>
 				{{ __("Try again") }}
@@ -16,8 +16,8 @@
 
 		<!-- Cashier list -->
 		<div v-else-if="selected === null" class="flex flex-col gap-3">
-			<h2 class="text-xl font-semibold text-gray-900">{{ __("Choose your name") }}</h2>
-			<p v-if="device !== ''" class="text-sm text-gray-500">
+			<h2 class="text-xl font-semibold">{{ __("Choose your name") }}</h2>
+			<p v-if="device !== ''" class="pinpad__muted text-sm">
 				{{ __("Register: {0}", { 0: device }) }}
 			</p>
 			<button
@@ -25,34 +25,34 @@
 				:key="cashier.id"
 				type="button"
 				:data-cashier-id="cashier.id"
-				class="rounded-lg border border-gray-300 bg-white px-4 py-4 text-lg font-medium text-gray-900 active:bg-gray-100"
+				class="pinpad__key rounded-lg px-4 py-4 text-lg font-medium"
 				@click="choose(cashier)"
 			>
 				{{ cashier.name }}
 			</button>
-			<p v-if="cashiers.length === 0" class="text-sm text-gray-600">
+			<p v-if="cashiers.length === 0" class="pinpad__muted text-sm">
 				{{ __("No cashiers can use a PIN on this register. Ask the owner.") }}
 			</p>
-			<p v-if="outcome" role="alert" class="rounded-lg bg-red-50 p-3 text-sm text-red-700">
+			<p v-if="outcome" role="alert" class="pinpad__alert rounded-lg p-3 text-sm">
 				{{ pinMessage(outcome, __) }}
 			</p>
 			<button
 				v-if="outcome?.kind === 'session_active'"
 				type="button"
-				class="rounded-lg bg-gray-900 px-4 py-3 text-base font-semibold text-white"
+				class="pinpad__key rounded-lg px-4 py-3 text-base font-semibold"
 				@click="reloadPage"
 			>
 				{{ __("Reload page") }}
 			</button>
-			<a :href="OWNER_LOGIN_URL" class="text-sm text-blue-700 underline">
+			<a :href="OWNER_LOGIN_URL" class="pinpad__link text-sm">
 				{{ __("Owner sign-in") }}
 			</a>
 		</div>
 
 		<!-- Keypad -->
 		<div v-else class="flex flex-col gap-4">
-			<h2 class="text-xl font-semibold text-gray-900">{{ selected.name }}</h2>
-			<p class="text-sm text-gray-600">{{ __("Enter your PIN") }}</p>
+			<h2 class="text-xl font-semibold">{{ selected.name }}</h2>
+			<p class="pinpad__muted text-sm">{{ __("Enter your PIN") }}</p>
 			<div class="flex justify-center gap-3">
 				<span
 					v-for="n in PIN_LENGTH"
@@ -60,18 +60,17 @@
 					data-dot
 					:data-dot-filled="n <= digits.length ? '' : undefined"
 					:aria-label="__('{0} of 6 digits entered', { 0: String(digits.length) })"
-					class="h-4 w-4 rounded-full border-2 border-gray-400"
-					:class="n <= digits.length ? 'bg-gray-900' : 'bg-white'"
+					class="pinpad__dot h-4 w-4 rounded-full"
 				/>
 			</div>
-			<p v-if="busy" class="text-sm text-gray-600">{{ __("Signing in...") }}</p>
-			<p v-if="outcome" role="alert" class="rounded-lg bg-red-50 p-3 text-sm text-red-700">
+			<p v-if="busy" class="pinpad__muted text-sm">{{ __("Signing in...") }}</p>
+			<p v-if="outcome" role="alert" class="pinpad__alert rounded-lg p-3 text-sm">
 				{{ pinMessage(outcome, __) }}
 			</p>
 			<button
 				v-if="outcome?.kind === 'session_active'"
 				type="button"
-				class="rounded-lg bg-gray-900 px-4 py-3 text-base font-semibold text-white"
+				class="pinpad__key rounded-lg px-4 py-3 text-base font-semibold"
 				@click="reloadPage"
 			>
 				{{ __("Reload page") }}
@@ -84,7 +83,7 @@
 					:data-key="key"
 					:disabled="busy"
 					:aria-label="key === 'back' ? __('Delete last digit') : undefined"
-					class="rounded-lg border border-gray-300 bg-white py-4 text-xl font-semibold text-gray-900 active:bg-gray-100 disabled:opacity-50"
+					class="pinpad__key rounded-lg py-4 text-xl font-semibold"
 					@click="press(key)"
 				>
 					<template v-if="key === 'clear'">{{ __("Clear PIN") }}</template>
@@ -92,12 +91,7 @@
 					<template v-else>{{ key }}</template>
 				</button>
 			</div>
-			<button
-				type="button"
-				:disabled="busy"
-				class="text-sm text-blue-700 underline disabled:opacity-50"
-				@click="backToList"
-			>
+			<button type="button" :disabled="busy" class="pinpad__link text-sm" @click="backToList">
 				{{ __("Back to the list") }}
 			</button>
 		</div>
@@ -164,7 +158,12 @@ async function submit() {
 		})
 		switch (result.kind) {
 			case "ok": {
-				const user = await pinSignedIn()
+				let user = null
+				try {
+					user = await pinSignedIn()
+				} catch {
+					user = null
+				}
 				if (!user) outcome.value = { kind: "server_error" }
 				break
 			}
@@ -189,3 +188,36 @@ onBeforeUnmount(() => {
 	digits.value = ""
 })
 </script>
+
+<style scoped>
+.pinpad {
+	color: var(--korvex-text, #f4f6fd);
+}
+.pinpad__muted {
+	color: var(--korvex-muted, #a8b0cf);
+}
+.pinpad__key {
+	background: var(--korvex-text, #f4f6fd);
+	color: #111522;
+	border: 1px solid rgba(168, 176, 207, 0.2);
+}
+.pinpad__key:disabled {
+	opacity: 0.64;
+	cursor: not-allowed;
+}
+.pinpad__link {
+	color: var(--korvex-text, #f4f6fd);
+	text-decoration: underline;
+}
+.pinpad__alert {
+	border: 1px solid rgba(255, 107, 111, 0.32);
+	background: rgba(255, 107, 111, 0.1);
+	color: #ffc7c9;
+}
+.pinpad__dot {
+	border: 2px solid var(--korvex-muted, #a8b0cf);
+}
+.pinpad__dot[data-dot-filled] {
+	background: var(--korvex-text, #f4f6fd);
+}
+</style>
