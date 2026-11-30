@@ -67,12 +67,15 @@ import {
 	IDLE_TICK_MS,
 	LOGOUT_URL,
 	PIN_REGISTER_KEY,
+	QUEUE_READ_TIMEOUT_MS,
 	confirmServerLogout,
 	isPinRegister,
 	rememberPinRegister,
 	switchBlock,
 	switchMessage,
+	withTimeout,
 } from "@/utils/pinRegister"
+import { PIN_TIMEOUT_MS } from "@/utils/pinLogin"
 import { useCashierSwitch } from "./useCashierSwitch"
 
 globalThis.__ = (text) => text
@@ -82,6 +85,7 @@ enableAutoUnmount(afterEach)
 const K30 = "No connection. Switching cashier needs a connection."
 const K31 = "Offline sales are not synced yet. Sync them before switching cashier."
 const K32 = "Could not sign out on the server. Check the connection and try again."
+const K33 = "Could not read the offline sales on this register. Reload the page and try again."
 const ELEVEN_MINUTES = 11 * 60000
 
 function memoryStorage(initial = {}) {
@@ -203,7 +207,7 @@ describe("useCashierSwitch", () => {
 		expect(switchBlock(true, [])).toBe("offline")
 		expect(switchBlock(undefined, [])).toBe("offline")
 		expect(switchBlock(false, [{}])).toBe("queue")
-		expect(switchBlock(false, null)).toBe("queue")
+		expect(switchBlock(false, null)).toBe("queue_unreadable")
 	})
 
 	it("060e: server logout counts only a 2xx answer", async () => {
@@ -254,6 +258,7 @@ describe("useCashierSwitch", () => {
 		expect(switchMessage("offline", translate)).toBe(K30)
 		expect(switchMessage("queue", translate)).toBe(K31)
 		expect(switchMessage("logout_failed", translate)).toBe(K32)
+		expect(switchMessage("queue_unreadable", translate)).toBe(K33)
 		for (const result of ["switched", "off", "busy", undefined]) {
 			expect(switchMessage(result, translate)).toBe("")
 		}
@@ -494,8 +499,8 @@ describe("useCashierSwitch", () => {
 		mocks.filterQueue.mockImplementationOnce(() => ({
 			toArray: () => Promise.reject(closed),
 		}))
-		expect(await api.switchCashier("manual")).toBe("queue")
-		expect(mocks.showWarning).toHaveBeenLastCalledWith(K31)
+		expect(await api.switchCashier("manual")).toBe("queue_unreadable")
+		expect(mocks.showWarning).toHaveBeenLastCalledWith(K33)
 
 		mocks.queue.rows = [{ synced: false }]
 		expect(await api.switchCashier("manual")).toBe("queue")
@@ -587,5 +592,174 @@ describe("useCashierSwitch", () => {
 		const kept = mountSwitch({ storage: refused, fetchImpl: failing })
 		expect(await kept.api.switchCashier("manual")).toBe("logout_failed")
 		expect(refused.getItem(IDLE_KEY)).toBe(stamp)
+
+		mocks.sessionUser.mockReturnValue("a@x")
+		const alive = markedStorage({ [IDLE_KEY]: stamp })
+		const single = okFetch()
+		const live = mountSwitch({ storage: alive, fetchImpl: single })
+		expect(await live.api.switchCashier("manual")).toBe("logout_failed")
+		expect(alive.getItem(IDLE_KEY)).toBe(stamp)
+		expect(single).toHaveBeenCalledTimes(1)
+	})
+
+	it("060f: a queue read that never answers fails closed", async () => {
+		vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] })
+		expect(QUEUE_READ_TIMEOUT_MS).toBe(5000)
+		mocks.filterQueue.mockImplementation(() => ({ toArray: () => new Promise(() => {}) }))
+		const fetchImpl = okFetch()
+		const { api } = mountSwitch({ storage: markedStorage(), fetchImpl })
+
+		const pending = api.switchCashier("manual")
+		await vi.advanceTimersByTimeAsync(QUEUE_READ_TIMEOUT_MS)
+		expect(await pending).toBe("queue_unreadable")
+		expect(mocks.showWarning).toHaveBeenLastCalledWith(K33)
+		expect(K33).not.toBe(K31)
+		expect(fetchImpl).not.toHaveBeenCalled()
+	})
+
+	it("060f: a future or broken idle mark at mount", async () => {
+		vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] })
+		const ahead = okFetch()
+		const future = mountSwitch({
+			storage: markedStorage({ [IDLE_KEY]: String(Date.now() + 60000) }),
+			fetchImpl: ahead,
+		})
+		await flushPromises()
+		expect(ahead).toHaveBeenCalledTimes(1)
+		future.wrapper.unmount()
+
+		for (const broken of ["abc", "-5"]) {
+			session.user = "a@x"
+			const storage = markedStorage({ [IDLE_KEY]: broken })
+			const fetchImpl = okFetch()
+			const probe = mountSwitch({ storage, fetchImpl })
+			await flushPromises()
+			expect(fetchImpl).not.toHaveBeenCalled()
+			expect(storage.getItem(IDLE_KEY)).toBe(String(Date.now()))
+			probe.wrapper.unmount()
+		}
+	})
+
+	it("060f: a future idle mark on tab return counts as expired", async () => {
+		vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] })
+		const storage = markedStorage({ [IDLE_KEY]: String(Date.now()) })
+		const ahead = okFetch()
+		const future = mountSwitch({ storage, fetchImpl: ahead })
+		await flushPromises()
+		expect(ahead).not.toHaveBeenCalled()
+		storage.setItem(IDLE_KEY, String(Date.now() + 60000))
+		setVisibility("visible")
+		document.dispatchEvent(new Event("visibilitychange"))
+		await flushPromises()
+		expect(ahead).toHaveBeenCalledTimes(1)
+		future.wrapper.unmount()
+
+		for (const broken of ["abc", "-5"]) {
+			session.user = "a@x"
+			const brokenStorage = markedStorage({ [IDLE_KEY]: String(Date.now()) })
+			const quiet = okFetch()
+			const probe = mountSwitch({ storage: brokenStorage, fetchImpl: quiet })
+			await flushPromises()
+			brokenStorage.setItem(IDLE_KEY, broken)
+			document.dispatchEvent(new Event("visibilitychange"))
+			await flushPromises()
+			expect(quiet).not.toHaveBeenCalled()
+			probe.wrapper.unmount()
+		}
+	})
+
+	it("060f: input does not reach the sale while switching", async () => {
+		vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] })
+		const button = document.createElement("button")
+		const onPointer = vi.fn()
+		const onKey = vi.fn()
+		button.addEventListener("pointerdown", onPointer)
+		button.addEventListener("keydown", onKey)
+		document.body.appendChild(button)
+		try {
+			const pending = deferred()
+			const fetchImpl = vi.fn(() => pending.promise)
+			const first = mountSwitch({ storage: markedStorage(), fetchImpl })
+			const switching = first.api.switchCashier("manual")
+			await flushPromises()
+			expect(fetchImpl).toHaveBeenCalledTimes(1)
+			button.dispatchEvent(new Event("pointerdown", { bubbles: true }))
+			button.dispatchEvent(new Event("keydown", { bubbles: true }))
+			expect(onPointer).not.toHaveBeenCalled()
+			expect(onKey).not.toHaveBeenCalled()
+
+			pending.resolve({ ok: false, status: 500 })
+			expect(await switching).toBe("logout_failed")
+			button.dispatchEvent(new Event("pointerdown", { bubbles: true }))
+			expect(onPointer).toHaveBeenCalledTimes(1)
+			first.wrapper.unmount()
+
+			const late = okFetch()
+			mountSwitch({ storage: markedStorage(), fetchImpl: late })
+			vi.advanceTimersByTime(ELEVEN_MINUTES)
+			button.dispatchEvent(new Event("pointerdown", { bubbles: true }))
+			expect(onPointer).toHaveBeenCalledTimes(1)
+			await flushPromises()
+			expect(late).toHaveBeenCalledTimes(1)
+		} finally {
+			button.remove()
+		}
+	})
+
+	it("060f: a stale CSRF token gets one forced refresh", async () => {
+		const retried = vi
+			.fn()
+			.mockResolvedValueOnce({ ok: false, status: 400 })
+			.mockResolvedValueOnce({ ok: true, status: 200 })
+		const first = mountSwitch({ storage: markedStorage(), fetchImpl: retried })
+		expect(await first.api.switchCashier("manual")).toBe("switched")
+		expect(retried).toHaveBeenCalledTimes(2)
+		expect(mocks.ensureCSRFToken.mock.calls).toEqual([
+			[{ silent: true }],
+			[{ forceRefresh: true, silent: true }],
+		])
+		first.wrapper.unmount()
+
+		session.user = "a@x"
+		const refused = vi.fn().mockResolvedValue({ ok: false, status: 400 })
+		const second = mountSwitch({ storage: markedStorage(), fetchImpl: refused })
+		expect(await second.api.switchCashier("manual")).toBe("logout_failed")
+		expect(refused).toHaveBeenCalledTimes(2)
+		expect(mocks.showWarning).toHaveBeenLastCalledWith(K32)
+		second.wrapper.unmount()
+
+		session.user = "a@x"
+		vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] })
+		mocks.ensureCSRFToken.mockImplementation(() => new Promise(() => {}))
+		const hung = okFetch()
+		const third = mountSwitch({ storage: markedStorage(), fetchImpl: hung })
+		const pending = third.api.switchCashier("manual")
+		await flushPromises()
+		expect(hung).not.toHaveBeenCalled()
+		await vi.advanceTimersByTimeAsync(PIN_TIMEOUT_MS)
+		expect(await pending).toBe("switched")
+		expect(hung).toHaveBeenCalledTimes(1)
+	})
+
+	it("060f: withTimeout returns null when the promise is late", async () => {
+		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
+		expect(await withTimeout(Promise.resolve("on time"), 1000)).toBe("on time")
+		const late = withTimeout(new Promise(() => {}), 1000)
+		await vi.advanceTimersByTimeAsync(1000)
+		expect(await late).toBeNull()
+		await expect(withTimeout(Promise.reject(new Error("boom")), 1000)).rejects.toThrow("boom")
+		expect(await withTimeout("plain", 1000)).toBe("plain")
+		expect(vi.getTimerCount()).toBe(0)
+	})
+
+	it("060f: POSSale blocks input while switching", () => {
+		const here = dirname(fileURLToPath(import.meta.url))
+		const source = readFileSync(resolve(here, "../pages/POSSale.vue"), "utf8")
+		expect(source.split("session.logout.loading || cashierSwitching").length - 1).toBe(7)
+		expect(source.split("session.logout.loading").length - 1).toBe(7)
+		expect(source).toContain(':disable-outside-click-to-close="cashierSwitching"')
+		expect(source).toContain('<Teleport to="body">')
+		expect(source).toContain("data-switch-overlay")
+		expect(source).toContain('v-if="cashierSwitching"')
 	})
 })

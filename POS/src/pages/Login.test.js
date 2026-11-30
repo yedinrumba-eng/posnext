@@ -376,10 +376,12 @@ describe("KORVEXCIO point-of-sale login", () => {
 		}
 	})
 
-	it("060e: a new session clears the idle clock", async () => {
+	it("060f: a new session starts the idle clock", async () => {
 		const KEY = "korvex_pin_last_activity"
 		localStorage.clear()
 		try {
+			vi.useFakeTimers({ toFake: ["Date"] })
+			vi.setSystemTime(1800000000000)
 			localStorage.setItem(KEY, "1700000000000")
 			mountLogin()
 			await flushPromises()
@@ -387,9 +389,10 @@ describe("KORVEXCIO point-of-sale login", () => {
 
 			session.isLoggedIn = true
 			await flushPromises()
-			expect(localStorage.getItem(KEY)).toBeNull()
+			expect(localStorage.getItem(KEY)).toBe("1800000000000")
 		} finally {
 			localStorage.clear()
+			vi.useRealTimers()
 		}
 	})
 
@@ -407,5 +410,39 @@ describe("KORVEXCIO point-of-sale login", () => {
 		} finally {
 			localStorage.clear()
 		}
+	})
+
+	it("060f: the login time survives the shift dialog", async () => {
+		const KEY = "korvex_pin_last_activity"
+		localStorage.clear()
+		try {
+			vi.useFakeTimers({ toFake: ["Date"] })
+			vi.setSystemTime(1800000000000)
+			const wrapper = mountLogin()
+			await flushPromises()
+			session.isLoggedIn = true
+			await flushPromises()
+			const dialog = wrapper.getComponent(ShiftOpeningDialog)
+
+			vi.setSystemTime(1800000000000 + 11 * 60000)
+			dialog.vm.$emit("shift-opened")
+			await nextTick()
+			expect(mocks.push).toHaveBeenCalledWith({ name: "POSSale" })
+			expect(localStorage.getItem(KEY)).toBe("1800000000000")
+		} finally {
+			localStorage.clear()
+			vi.useRealTimers()
+		}
+	})
+
+	it("060f: the probe notice uses the card styles", async () => {
+		mocks.postPin.mockResolvedValue({ kind: "offline" })
+		const wrapper = mountLogin()
+		await flushPromises()
+
+		const status = wrapper.get('[role="status"]')
+		expect(status.element.parentElement.classList.contains("korvex-login__notice")).toBe(true)
+		const retry = wrapper.findAll("button").find((button) => button.text() === "Try PIN again")
+		expect(retry.classes()).toContain("korvex-login__retry")
 	})
 })

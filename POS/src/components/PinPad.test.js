@@ -19,6 +19,7 @@ vi.mock("@/data/session", () => ({
 }))
 
 import { PIN_LOGIN_URL } from "@/utils/pinLogin"
+import { PIN_TIMEOUT_MS } from "@/utils/pinLogin"
 import PinPad from "./PinPad.vue"
 
 enableAutoUnmount(afterEach)
@@ -335,5 +336,47 @@ describe("PinPad", () => {
 		}
 		expect(mocks.postPin).toHaveBeenCalledTimes(2)
 		expect(mocks.pinSignedIn).not.toHaveBeenCalled()
+	})
+
+	it("060f: device_locked from pin_login shows the locked register", async () => {
+		const wrapper = mountPad()
+		await choose(wrapper)
+		mocks.postPin.mockResolvedValueOnce({ kind: "device_locked", device: "Front" })
+		await press(wrapper, ["7", "7", "7", "7", "7", "7"])
+		await flushPromises()
+		expect(wrapper.get('[role="alert"]').text()).toBe(
+			"This register is locked after too many wrong PINs. Ask the owner to unlock it.",
+		)
+		expect(wrapper.findAll("button").some((b) => b.text() === "Try again")).toBe(true)
+		expect(wrapper.get("a").text()).toBe("Owner sign-in")
+		expect(wrapper.find("[data-key]").exists()).toBe(false)
+		expect(wrapper.find("button[data-cashier-id]").exists()).toBe(false)
+	})
+
+	it("060f: a sign-in check that never answers stops waiting", async () => {
+		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
+		try {
+			mocks.pinSignedIn.mockImplementation(() => new Promise(() => {}))
+			for (const outcome of [{ kind: "server_error" }, { kind: "ok", device: "Front", cashiers: [] }]) {
+				const wrapper = mountPad()
+				await choose(wrapper)
+				mocks.postPin.mockResolvedValueOnce(outcome)
+				await press(wrapper, ["8", "8", "8", "8", "8", "8"])
+				await flushPromises()
+				expect(wrapper.text()).toContain("Signing in...")
+				await vi.advanceTimersByTimeAsync(PIN_TIMEOUT_MS)
+				await flushPromises()
+				expect(wrapper.get('[role="alert"]').text()).toBe(
+					"The server had a problem. Try again in a moment.",
+				)
+				expect(wrapper.text()).not.toContain("Signing in...")
+				for (const button of wrapper.findAll("button")) {
+					expect(button.element.disabled).toBe(false)
+				}
+				wrapper.unmount()
+			}
+		} finally {
+			vi.useRealTimers()
+		}
 	})
 })
