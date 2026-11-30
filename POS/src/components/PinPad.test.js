@@ -181,7 +181,7 @@ describe("PinPad", () => {
 		}
 	})
 
-	it("060a: success calls pinSignedIn and a missing user shows the server message", async () => {
+	it("060a: success calls pinSignedIn and a missing user asks to reload", async () => {
 		const wrapper = mountPad()
 		await choose(wrapper)
 		mocks.postPin.mockResolvedValue({ kind: "ok", device: "Front", cashiers: [] })
@@ -196,7 +196,7 @@ describe("PinPad", () => {
 		await flushPromises()
 		expect(mocks.pinSignedIn).toHaveBeenCalledTimes(2)
 		expect(wrapper.get('[role="alert"]').text()).toBe(
-			"The server had a problem. Try again in a moment.",
+			"Someone is already signed in on this register. Reload the page.",
 		)
 
 		mocks.pinSignedIn.mockRejectedValueOnce(new Error("network down"))
@@ -204,7 +204,7 @@ describe("PinPad", () => {
 		await flushPromises()
 		expect(mocks.pinSignedIn).toHaveBeenCalledTimes(3)
 		expect(wrapper.get('[role="alert"]').text()).toBe(
-			"The server had a problem. Try again in a moment.",
+			"Someone is already signed in on this register. Reload the page.",
 		)
 		expect(wrapper.find('[data-key="1"]').exists()).toBe(true)
 	})
@@ -357,7 +357,13 @@ describe("PinPad", () => {
 		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
 		try {
 			mocks.pinSignedIn.mockImplementation(() => new Promise(() => {}))
-			for (const outcome of [{ kind: "server_error" }, { kind: "ok", device: "Front", cashiers: [] }]) {
+			for (const [outcome, text] of [
+				[{ kind: "server_error" }, "The server had a problem. Try again in a moment."],
+				[
+					{ kind: "ok", device: "Front", cashiers: [] },
+					"Someone is already signed in on this register. Reload the page.",
+				],
+			]) {
 				const wrapper = mountPad()
 				await choose(wrapper)
 				mocks.postPin.mockResolvedValueOnce(outcome)
@@ -367,7 +373,7 @@ describe("PinPad", () => {
 				await vi.advanceTimersByTimeAsync(PIN_TIMEOUT_MS)
 				await flushPromises()
 				expect(wrapper.get('[role="alert"]').text()).toBe(
-					"The server had a problem. Try again in a moment.",
+					text,
 				)
 				expect(wrapper.text()).not.toContain("Signing in...")
 				for (const button of wrapper.findAll("button")) {
@@ -376,6 +382,58 @@ describe("PinPad", () => {
 				wrapper.unmount()
 			}
 		} finally {
+			vi.useRealTimers()
+		}
+	})
+
+	it("060f: pin ok writes the idle mark and an unconfirmed session asks to reload", async () => {
+		const KEY = "korvex_pin_last_activity"
+		const K6 = "Someone is already signed in on this register. Reload the page."
+		async function signIn(outcome) {
+			localStorage.clear()
+			const wrapper = mountPad()
+			await choose(wrapper)
+			mocks.postPin.mockResolvedValueOnce(outcome)
+			await press(wrapper, ["1", "2", "1", "2", "1", "2"])
+			await flushPromises()
+			return wrapper
+		}
+		vi.useFakeTimers({ toFake: ["Date"] })
+		vi.setSystemTime(1800000000000)
+		try {
+			mocks.pinSignedIn.mockResolvedValueOnce(null)
+			const unconfirmed = await signIn({ kind: "ok", device: "Front", cashiers: [] })
+			expect(localStorage.getItem(KEY)).toBe("1800000000000")
+			expect(unconfirmed.get('[role="alert"]').text()).toBe(K6)
+			expect(unconfirmed.findAll("button").some((b) => b.text() === "Reload page")).toBe(true)
+			unconfirmed.unmount()
+
+			mocks.pinSignedIn.mockRejectedValueOnce(new Error("network down"))
+			const failed = await signIn({ kind: "ok", device: "Front", cashiers: [] })
+			expect(failed.get('[role="alert"]').text()).toBe(K6)
+			failed.unmount()
+
+			mocks.sessionUser.mockReturnValue(null)
+			for (const kind of ["offline", "server_error"]) {
+				mocks.pinSignedIn.mockResolvedValueOnce(null)
+				const wrapper = await signIn({ kind })
+				expect(localStorage.getItem(KEY)).toBe("1800000000000")
+				wrapper.unmount()
+			}
+
+			mocks.sessionUser.mockReturnValue("a@x")
+			for (const kind of ["offline", "server_error"]) {
+				const wrapper = await signIn({ kind })
+				expect(localStorage.getItem(KEY)).toBeNull()
+				wrapper.unmount()
+			}
+
+			mocks.sessionUser.mockReturnValue(null)
+			const wrong = await signIn({ kind: "bad_pin", attemptsLeft: 2 })
+			expect(localStorage.getItem(KEY)).toBeNull()
+			wrong.unmount()
+		} finally {
+			localStorage.clear()
 			vi.useRealTimers()
 		}
 	})

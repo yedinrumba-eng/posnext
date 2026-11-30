@@ -112,7 +112,7 @@ import {
 	pinMessage,
 	postPin,
 } from "@/utils/pinLogin"
-import { withTimeout } from "@/utils/pinRegister"
+import { withTimeout, writeLastActivity } from "@/utils/pinRegister"
 import { onBeforeUnmount, ref } from "vue"
 
 const props = defineProps({
@@ -164,13 +164,14 @@ async function submit() {
 		})
 		switch (result.kind) {
 			case "ok": {
+				writeLastActivity(Date.now())
 				let user = null
 				try {
 					user = await withTimeout(pinSignedIn(), PIN_TIMEOUT_MS)
 				} catch {
 					user = null
 				}
-				if (!user) outcome.value = { kind: "server_error" }
+				if (!user) outcome.value = { kind: "session_active" }
 				break
 			}
 			case "cashier_locked":
@@ -186,7 +187,10 @@ async function submit() {
 			case "server_error": {
 				let user = null
 				try {
-					if (!before) user = await withTimeout(pinSignedIn(), PIN_TIMEOUT_MS)
+					if (!before) {
+						writeLastActivity(Date.now())
+						user = await withTimeout(pinSignedIn(), PIN_TIMEOUT_MS)
+					}
 				} catch {
 					user = null
 				}
