@@ -2156,8 +2156,10 @@ async function handlePaymentCompleted(paymentData) {
 
 				if (shiftStore.autoPrintEnabled) {
 					try {
-						await handlePrintInvoice({ name: invoiceName });
-						showSuccess(__("Invoice {0} created and sent to printer", [invoiceName]));
+						const printed = await handlePrintInvoice({ name: invoiceName });
+						if (printed || !posSettingsStore.silentPrint) {
+							showSuccess(__("Invoice {0} created and sent to printer", [invoiceName]));
+						}
 					} catch (error) {
 						log.error("Auto-print error:", error);
 						showWarning(__("Invoice {0} created but print failed", [invoiceName]));
@@ -2775,6 +2777,7 @@ async function handlePrintInvoice(invoiceData) {
 		} else {
 			await printInvoiceByName(invoiceData.name);
 		}
+		return true;
 	} catch (error) {
 		log.error("Error printing invoice:", error);
 		window.frappe?.msgprint({
@@ -2782,6 +2785,10 @@ async function handlePrintInvoice(invoiceData) {
 			message: "Failed to print invoice",
 			indicator: "red",
 		});
+		if (posSettingsStore.silentPrint) {
+			showError(__("Receipt not printed. Press Print to try again."));
+		}
+		return false;
 	}
 }
 
