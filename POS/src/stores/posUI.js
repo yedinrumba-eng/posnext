@@ -5,6 +5,19 @@ import { computed, ref } from "vue"
 const LEFT_PANEL_MIN = 320
 const RIGHT_PANEL_MIN = 360
 
+export function clampLeftPanelWidth(width, containerWidth) {
+	const safeContainerWidth =
+		Number.isFinite(containerWidth) && containerWidth > 0
+			? containerWidth
+			: LEFT_PANEL_MIN + RIGHT_PANEL_MIN
+	const maxWidth = Math.max(
+		LEFT_PANEL_MIN,
+		safeContainerWidth - RIGHT_PANEL_MIN,
+	)
+	const clampedWidth = Math.min(Math.max(width, LEFT_PANEL_MIN), maxWidth)
+	return Number.isFinite(clampedWidth) ? clampedWidth : LEFT_PANEL_MIN
+}
+
 export const usePOSUIStore = defineStore("posUI", () => {
 	// Loading state
 	const isLoading = ref(true)
@@ -110,18 +123,6 @@ export const usePOSUIStore = defineStore("posUI", () => {
 	}
 
 	// Layout actions
-	function clampLeftPanelWidth(width, containerWidth) {
-		const safeContainerWidth =
-			Number.isFinite(containerWidth) && containerWidth > 0
-				? containerWidth
-				: LEFT_PANEL_MIN + RIGHT_PANEL_MIN
-		const maxWidth = Math.max(
-			LEFT_PANEL_MIN,
-			safeContainerWidth - RIGHT_PANEL_MIN,
-		)
-		const clampedWidth = Math.min(Math.max(width, LEFT_PANEL_MIN), maxWidth)
-		return Number.isFinite(clampedWidth) ? clampedWidth : LEFT_PANEL_MIN
-	}
 
 	function setLeftPanelWidth(width, containerWidth = null) {
 		if (containerWidth !== null) {

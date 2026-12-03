@@ -1087,6 +1087,7 @@ import { fulfillmentText } from "@/utils/appOrders";
 import { createAppOrderCharger } from "@/utils/appOrderCharge";
 import { offlineKitchenRows, serverKitchenRows } from "@/utils/kitchenOrder";
 import { useCashierSwitch } from "@/composables/useCashierSwitch";
+import { useWidthObserver } from "@/composables/useWidthObserver";
 
 // Initialize stores
 const cartStore = usePOSCartStore();
@@ -1133,6 +1134,8 @@ const itemsSelectorRef = ref(null);
 const offersDialogRef = ref(null);
 const containerRef = ref(null);
 const dividerRef = ref(null);
+// Spec 072: re-clamp the splitter when the layout container appears or resizes
+useWidthObserver(containerRef, (width) => uiStore.updateLayoutBounds(width), { isPaused: () => uiStore.isResizing });
 const pendingPaymentAfterCustomer = ref(false);
 const logoutAfterClose = ref(false);
 const editCustomer = ref(null); // Customer being edited (null for create mode)
