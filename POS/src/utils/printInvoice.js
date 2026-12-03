@@ -1,5 +1,6 @@
 import { call } from "@/utils/apiWrapper"
 import { logger } from "@/utils/logger"
+import { printViaIframe } from "@/utils/printFrame"
 
 const log = logger.create('PrintInvoice')
 
@@ -19,6 +20,30 @@ export function resolvePrintFormat(explicitFormat, profilePrintFormat) {
 	return "POS Next Receipt"
 }
 
+async function printSilently(invoiceData, printFormat, letterhead) {
+	if (!invoiceData?.name) {
+		throw new Error("Invalid invoice data")
+	}
+
+	const doctype = invoiceData.doctype || "Sales Invoice"
+	const format = resolvePrintFormat(printFormat, null)
+
+	const params = new URLSearchParams({
+		doctype: doctype,
+		name: invoiceData.name,
+		format: format,
+		no_letterhead: letterhead ? 0 : 1,
+		_lang: "en",
+		_t: Date.now(), // Cache buster to force fresh print format
+	})
+
+	if (letterhead) {
+		params.append("letterhead", letterhead)
+	}
+
+	return printViaIframe(`/printview?${params.toString()}`, invoiceData.name)
+}
+
 /**
  * Print invoice using Frappe's print format system
  * @param {Object} invoiceData - The invoice document data
@@ -30,7 +55,11 @@ export async function printInvoice(
 	invoiceData,
 	printFormat = null,
 	letterhead = null,
+	options = {},
 ) {
+	if (options?.silent === true) {
+		return printSilently(invoiceData, printFormat, letterhead)
+	}
 	try {
 		if (!invoiceData || !invoiceData.name) {
 			throw new Error("Invalid invoice data")
@@ -502,6 +531,7 @@ export async function printInvoiceByName(
 	invoiceName,
 	printFormat = null,
 	letterhead = null,
+	options = {},
 ) {
 	let profilePrintFormat = null
 	try {
@@ -537,6 +567,7 @@ export async function printInvoiceByName(
 			invoiceDoc,
 			resolvePrintFormat(printFormat, profilePrintFormat),
 			letterhead,
+			options,
 		)
 	} catch (error) {
 		log.error("Error fetching invoice for print:", error)

@@ -2107,11 +2107,14 @@ async function handlePaymentCompleted(paymentData) {
 
 			await offlineStore.saveInvoiceOffline(invoiceData);
 			tick();
-			uiStore.showSuccess(
-				`OFFLINE-${Date.now()}`,
-				cartStore.grandTotal,
-				paymentData.paid_amount
-			);
+			const autoPrint = Boolean(shiftStore.autoPrintEnabled);
+			if (!autoPrint) {
+				uiStore.showSuccess(
+					`OFFLINE-${Date.now()}`,
+					cartStore.grandTotal,
+					paymentData.paid_amount
+				);
+			}
 			uiStore.showPaymentDialog = false;
 			cartStore.clearCart();
 			// Reset cart hash after successful payment
@@ -2122,7 +2125,11 @@ async function handlePaymentCompleted(paymentData) {
 				draftsStore.deleteDraft(draftIdToDelete);
 			}
 
-			showSuccess(__("Invoice saved offline. Will sync when online"));
+			if (autoPrint) {
+				showWarning(__("Invoice saved offline. No receipt was printed."));
+			} else {
+				showSuccess(__("Invoice saved offline. Will sync when online"));
+			}
 		} else {
 			// Get item codes from cart before clearing
 			const soldItemCodes = cartStore.invoiceItems.map((item) => item.item_code);
@@ -2763,7 +2770,11 @@ function handleViewInvoice(invoice) {
 async function handlePrintInvoice(invoiceData) {
 	try {
 		// Always print by name: the server resolves the invoice's own POS Profile print format.
-		await printInvoiceByName(invoiceData.name);
+		if (posSettingsStore.silentPrint) {
+			await printInvoiceByName(invoiceData.name, null, null, { silent: true });
+		} else {
+			await printInvoiceByName(invoiceData.name);
+		}
 	} catch (error) {
 		log.error("Error printing invoice:", error);
 		window.frappe?.msgprint({

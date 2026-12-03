@@ -1,7 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { PRINT_LOAD_TIMEOUT_MS, PRINT_REMOVE_FALLBACK_MS, printViaIframe } from "./printFrame"
+import {
+	PRINT_LOAD_TIMEOUT_MS,
+	PRINT_REMOVE_FALLBACK_MS,
+	printViaIframe,
+} from "./printFrame"
 
-const URL = "/printview?doctype=Sales+Invoice&name=ACC-SINV-1&format=POS+Receipt+US&no_letterhead=1&_lang=en&_t=1795122299284"
+const URL =
+	"/printview?doctype=Sales+Invoice&name=ACC-SINV-1&format=POS+Receipt+US&no_letterhead=1&_lang=en&_t=1795122299284"
 
 // Fake document: one fake iframe, load and afterprint are fired by hand.
 function makeDoc({ rendered = true, printThrows = false } = {}) {
@@ -30,7 +35,10 @@ function makeDoc({ rendered = true, printThrows = false } = {}) {
 			querySelector: (s) => (rendered && s === ".print-format" ? {} : null),
 		},
 	}
-	const doc = { createElement: vi.fn(() => frame), body: { appendChild: vi.fn() } }
+	const doc = {
+		createElement: vi.fn(() => frame),
+		body: { appendChild: vi.fn() },
+	}
 	return { doc, frame }
 }
 
@@ -80,7 +88,9 @@ describe("printViaIframe", () => {
 	it("068: a page without the receipt is not printed", async () => {
 		const { doc, frame } = makeDoc({ rendered: false })
 		const promise = printViaIframe(URL, "key-4", doc)
-		const assertion = expect(promise).rejects.toThrow("Print view did not render")
+		const assertion = expect(promise).rejects.toThrow(
+			"Print view did not render",
+		)
 		frame.listeners.load()
 		await assertion
 		expect(frame.contentWindow.print).not.toHaveBeenCalled()

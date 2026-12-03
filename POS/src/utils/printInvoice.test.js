@@ -148,8 +148,7 @@ describe("silent print (spec 068)", () => {
 		const source = readFileSync(fileURLToPath(new URL("../pages/POSSale.vue", import.meta.url)), "utf8")
 		const start = source.indexOf("async function handlePrintInvoice(")
 		if (start === -1) throw new Error("handlePrintInvoice not found")
-		const fn = source.slice(start, source.indexOf("
-}", start))
+		const fn = source.slice(start, source.indexOf("\n}", start))
 		expect(fn).toContain("posSettingsStore.silentPrint")
 		expect(fn).toContain("await printInvoiceByName(invoiceData.name, null, null, { silent: true })")
 		expect(fn).toContain("await printInvoiceByName(invoiceData.name)")

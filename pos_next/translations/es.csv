@@ -1493,3 +1493,4 @@
 "Offline sales are not synced yet. Sync them before switching cashier.","Hay ventas sin conexión sin sincronizar. Sincronícelas antes de cambiar de cajero.",""
 "Could not sign out on the server. Check the connection and try again.","No se pudo cerrar la sesión en el servidor. Revise la conexión y vuelva a intentar.",""
 "Could not read the offline sales on this register. Reload the page and try again.","No se pudieron leer las ventas sin conexión de esta caja. Recargue la página y vuelva a intentar.",""
+"Invoice saved offline. No receipt was printed.","Factura guardada sin conexión. No se imprimió el recibo.",""
