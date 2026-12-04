@@ -188,12 +188,28 @@ def get_taxes(pos_profile):
 		raise
 
 
+def _assigned_profile_warehouse(pos_profile: str) -> list[dict]:
+	"""The POS Profile's own warehouse, only for a user assigned to that profile."""
+	if not frappe.db.exists("POS Profile User", {"parent": pos_profile, "user": frappe.session.user}):
+		return []
+
+	warehouse = frappe.db.get_value("POS Profile", pos_profile, "warehouse")
+	if not warehouse:
+		return []
+
+	warehouse_name = frappe.db.get_value("Warehouse", warehouse, "warehouse_name") or warehouse
+	return [{"name": warehouse, "warehouse_name": warehouse_name}]
+
+
 @frappe.whitelist()
 def get_warehouses(pos_profile):
-	"""Get all warehouses for the company in POS Profile"""
+	"""All company warehouses if the user can read Warehouse; else only the assigned profile's warehouse (spec 071)."""
 	try:
 		if not pos_profile:
 			return []
+
+		if not frappe.has_permission("Warehouse", "read"):
+			return _assigned_profile_warehouse(pos_profile)
 
 		# Get the company from POS Profile
 		company = frappe.db.get_value("POS Profile", pos_profile, "company")
