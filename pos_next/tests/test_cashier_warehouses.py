@@ -44,7 +44,8 @@ class CashierWarehousesCase(unittest.TestCase):
 		self.assertEqual(module.get_warehouses("P1"), [{"name": WH, "warehouse_name": "Stores"}])
 		self.frappe.has_permission.assert_called_once_with("Warehouse", "read")
 		self.frappe.db.exists.assert_called_once_with(
-			"POS Profile User", {"parent": "P1", "user": "cashier@example.com"}
+			"POS Profile User",
+			{"parent": "P1", "parenttype": "POS Profile", "user": "cashier@example.com"},
 		)
 		self.assertEqual(
 			self.frappe.db.get_value.call_args_list,
@@ -103,3 +104,12 @@ class CashierWarehousesCase(unittest.TestCase):
 		self.frappe.log_error.assert_called_once_with(
 			self.frappe.get_traceback.return_value, "Get Warehouses Error"
 		)
+
+	def test_non_string_profile_does_nothing(self):
+		for bad in (["!=", "X"], {"name": ["!=", "X"]}):
+			with self.subTest(bad=bad):
+				self.assertEqual(module.get_warehouses(bad), [])
+				self.frappe.has_permission.assert_not_called()
+				self.frappe.db.exists.assert_not_called()
+				self.frappe.db.get_value.assert_not_called()
+				self.frappe.log_error.assert_not_called()
