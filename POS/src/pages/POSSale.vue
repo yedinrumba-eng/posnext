@@ -33,7 +33,7 @@
 				<template #menu-items>
 					<button
 						v-if="shiftStore.hasOpenShift"
-						@click="uiStore.showOpenShiftDialog = true"
+						@click="openShiftDialog(true)"
 						class="w-full text-start px-4 py-2.5 text-sm text-gray-700 hover:bg-blue-50 flex items-center gap-3 transition-colors"
 					>
 						<svg
@@ -150,7 +150,8 @@
 						</span>
 					</button>
 					<button
-						@click="uiStore.showReturnDialog = true"
+						v-if="posSettingsStore.allowReturn"
+						@click="openReturnDialog"
 						class="w-full text-start px-4 py-2.5 text-sm text-gray-700 hover:bg-red-50 flex items-center gap-3 transition-colors"
 					>
 						<svg
@@ -369,6 +370,7 @@
 								:items="cartStore.invoiceItems"
 								:customer="cartStore.customer"
 								:subtotal="cartStore.subtotal"
+								:allow-return="posSettingsStore.allowReturn"
 								:tax-amount="cartStore.totalTax"
 								:discount-amount="cartStore.totalDiscount"
 								:grand-total="cartStore.grandTotal"
@@ -398,10 +400,10 @@
 								"
 								@update-uom="cartStore.changeItemUOM"
 								@edit-item="handleEditItem"
-								@view-shift="uiStore.showOpenShiftDialog = true"
+								@view-shift="openShiftDialog(true)"
 								@show-drafts="uiStore.showDraftDialog = true"
 								@show-history="uiStore.showHistoryDialog = true"
-								@show-return="uiStore.showReturnDialog = true"
+								@show-return="openReturnDialog"
 								@close-shift="handleCloseShift()"
 							/>
 						</div>
@@ -478,7 +480,7 @@
 					<Button
 						variant="solid"
 						theme="blue"
-						@click="uiStore.showOpenShiftDialog = true"
+						@click="openShiftDialog(false)"
 						class="mt-6"
 					>
 						{{ __("Open Shift") }}
@@ -520,6 +522,7 @@
 			<!-- Shift Opening Dialog -->
 			<ShiftOpeningDialog
 				v-model="uiStore.showOpenShiftDialog"
+				:view-only="shiftViewOnly"
 				@shift-opened="handleShiftOpened"
 			/>
 
@@ -633,6 +636,7 @@
 				v-model="uiStore.showHistoryDialog"
 				:pos-profile="shiftStore.profileName"
 				:currency="shiftStore.profileCurrency"
+				:allow-return="posSettingsStore.allowReturn"
 				@create-return="handleCreateReturnFromHistory"
 				@view-invoice="handleViewInvoice"
 				@print-invoice="handlePrintInvoice"
@@ -1148,6 +1152,14 @@ const canEditSettings = ref(false);
 checkPermission("POS Settings", "write").then((allowed) => {
 	canEditSettings.value = allowed === true;
 });
+// "View Shift" opens the shift dialog view-only (no Close & Open New); closing it resets that.
+const shiftViewOnly = ref(false);
+watch(
+	() => uiStore.showOpenShiftDialog,
+	(isOpen) => {
+		if (!isOpen) shiftViewOnly.value = false;
+	},
+);
 const editCustomer = ref(null); // Customer being edited (null for create mode)
 const showClearCacheDialog = ref(false);
 const clearCacheOverlayRef = ref(null);
@@ -1508,7 +1520,7 @@ onMounted(async () => {
 		const hasShift = await shiftStore.checkShift();
 
 		if (!hasShift) {
-			uiStore.showOpenShiftDialog = true;
+			openShiftDialog(false);
 		} else {
 			// Set POS profile and load tax rules
 			if (shiftStore.currentProfile) {
@@ -1871,7 +1883,7 @@ function handleShiftClosed() {
 		else session.logout.submit();
 	} else {
 		setTimeout(() => {
-			uiStore.showOpenShiftDialog = true;
+			openShiftDialog(false);
 		}, 500);
 	}
 }
@@ -2422,7 +2434,18 @@ function handleBatchSerialSelected(batchSerial) {
 	}
 }
 
+function openShiftDialog(viewOnly) {
+	shiftViewOnly.value = viewOnly === true;
+	uiStore.showOpenShiftDialog = true;
+}
+
+function openReturnDialog() {
+	if (!posSettingsStore.allowReturn) return;
+	uiStore.showReturnDialog = true;
+}
+
 function handleCreateReturnFromHistory(invoice) {
+	if (!posSettingsStore.allowReturn) return;
 	uiStore.showReturnDialog = true;
 	showWarning(__("Creating return for invoice {0}", [invoice.name]));
 }

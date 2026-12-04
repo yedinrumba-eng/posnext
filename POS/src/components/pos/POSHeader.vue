@@ -193,7 +193,7 @@
 					<div class="hidden md:block">
 						<ActionButton
 							:icon="printerIcon"
-							:title="__('Print Invoice')"
+							:title="__('Invoice History')"
 							@click="$emit('printer-click')"
 						/>
 					</div>

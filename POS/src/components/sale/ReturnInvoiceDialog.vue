@@ -575,6 +575,7 @@
 import { useToast } from "@/composables/useToast"
 import { getPaymentIcon } from "@/utils/payment"
 import { formatCurrency as formatCurrencyUtil } from "@/utils/currency"
+import { parseDateOnly } from "@/utils/dateOnly"
 import { getInvoiceStatusColor } from "@/utils/invoice"
 import { Button, Dialog, Input, createResource } from "frappe-ui"
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from "vue"
@@ -1113,7 +1114,7 @@ function resetForm() {
 
 function formatDate(dateStr) {
 	if (!dateStr) return ""
-	const date = new Date(dateStr)
+	const date = parseDateOnly(dateStr)
 	return date.toLocaleDateString("en-US", {
 		year: "numeric",
 		month: "short",

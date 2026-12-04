@@ -29,12 +29,13 @@
 								class="flex items-center gap-1 w-24 ps-2 pe-1 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white hover:bg-gray-50"
 							>
 								<img
+									v-if="currentCountryCode"
 									:src="`https://flagcdn.com/h24/${currentCountryCode}.png`"
 									:alt="currentCountryCode"
 									class="w-6 h-auto rounded-sm"
 									@error="handleFlagError"
 								/>
-								<span class="flex-1 text-start">{{ selectedCountryCode || "+20" }}</span>
+								<span class="flex-1 text-start">{{ selectedCountryCode || "+" }}</span>
 								<svg class="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
 									<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
 								</svg>
@@ -184,8 +185,10 @@
  */
 
 import { usePOSPermissions } from "@/composables/usePermissions"
+import { shiftState } from "@/composables/useShift"
 import { useToast } from "@/composables/useToast"
 import { useCountriesStore } from "@/stores/countries"
+import { resolveDefaultIsd } from "@/utils/defaultCountryCode"
 import { logger } from "@/utils/logger"
 import { Button, Dialog, Input, createResource } from "frappe-ui"
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue"
@@ -250,7 +253,7 @@ const isEditMode = computed(() => !!props.customer?.name)
 
 const currentCountryCode = computed(() => {
 	const country = countriesStore.countries.find((c) => c.isd === selectedCountryCode.value)
-	return country?.code.toLowerCase() || "eg"
+	return country?.code.toLowerCase() || ""
 })
 
 const filteredCountries = computed(() => {
@@ -283,22 +286,6 @@ const handleClickOutside = (event) => {
 	if (dropdownRef.value && !dropdownRef.value.contains(event.target)) {
 		showCountryDropdown.value = false
 		countrySearchQuery.value = ""
-	}
-}
-
-const setCountryFromName = (countryName) => {
-	if (!countryName) {
-		selectedCountryCode.value = "+20"
-		return
-	}
-
-	const isd = countriesStore.countryNameToISDMap[countryName]
-	if (isd) {
-		selectedCountryCode.value = isd
-		log.info(`Set country code to ${isd} for ${countryName}`)
-	} else {
-		log.warn(`Country "${countryName}" not found`)
-		selectedCountryCode.value = "+20"
 	}
 }
 
@@ -405,11 +392,7 @@ const posProfileResource = createResource({
 		fieldname: ["country"],
 	}),
 	auto: false,
-	onSuccess: (data) => setCountryFromName(data?.country || "Egypt"),
-	onError: (err) => {
-		log.error("Error loading POS Profile", err)
-		selectedCountryCode.value = "+20"
-	},
+	onError: (err) => log.error("Error loading POS Profile", err),
 })
 
 // =============================================================================
@@ -417,20 +400,29 @@ const posProfileResource = createResource({
 // =============================================================================
 
 const loadDialogData = async () => {
-	// Lazy load countries (non-blocking)
-	countriesStore.loadCountries()
+	// Lazy load countries (non-blocking); awaited below, before the country code is resolved
+	const countriesReady = countriesStore.loadCountries().catch((err) => log.error("Error loading countries", err))
 
 	// Load form options
 	await territoriesResource.reload()
 	customerGroupsResource.reload()
 	checkPermissions()
 
-	// Set country from POS Profile
+	// Default country code: POS Profile country, else the Company's (no hardcoded country)
 	if (props.posProfile) {
-		await posProfileResource.reload()
-	} else {
-		selectedCountryCode.value = "+20"
+		try {
+			await posProfileResource.reload()
+		} catch (err) {
+			log.error("Error loading POS Profile country", err)
+		}
 	}
+	await countriesReady
+	const isd = resolveDefaultIsd(
+		posProfileResource.data?.country,
+		shiftState.value.company?.country,
+		countriesStore.countryNameToISDMap
+	)
+	if (isd) selectedCountryCode.value = isd
 }
 
 const checkPermissions = async () => {

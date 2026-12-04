@@ -136,6 +136,7 @@
               <Button
                 variant="subtle"
                 theme="gray"
+                v-if="showCloseAndOpenNew({ step, viewOnly })"
                 @click="closeAndOpenNew"
                 :disabled="closingExistingShift"
               >
@@ -197,9 +198,11 @@ import { useShift } from "../composables/useShift"
 import { useFormatters } from "../composables/useFormatters"
 import ShiftClosingDialog from "./ShiftClosingDialog.vue"
 import TranslatedHTML from "./common/TranslatedHTML.vue"
+import { showCloseAndOpenNew } from "@/utils/shiftDialog"
 
 const props = defineProps({
 	modelValue: Boolean,
+	viewOnly: { type: Boolean, default: false },
 })
 
 const emit = defineEmits(["update:modelValue", "shift-opened", "dialog-closed"])

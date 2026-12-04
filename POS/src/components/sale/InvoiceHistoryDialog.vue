@@ -107,7 +107,7 @@
 										</svg>
 									</button>
 									<button
-										v-if="invoice.docstatus === 1 && !invoice.is_return"
+										v-if="allowReturn && invoice.docstatus === 1 && !invoice.is_return"
 										@click="createReturn(invoice)"
 										class="p-1.5 hover:bg-orange-50 rounded transition-colors"
 										:title="__('Create Return')"
@@ -141,6 +141,7 @@
 <script setup>
 import { useToast } from "@/composables/useToast"
 import { formatCurrency as formatCurrencyUtil } from "@/utils/currency"
+import { parseDateOnly } from "@/utils/dateOnly"
 import { getInvoiceStatusColor } from "@/utils/invoice"
 import { Button, Dialog, Input, createResource } from "frappe-ui"
 import { computed, ref, watch } from "vue"
@@ -154,6 +155,7 @@ const props = defineProps({
 		type: String,
 		default: "USD",
 	},
+	allowReturn: { type: Boolean, default: false },
 })
 
 function formatCurrency(amount) {
@@ -266,7 +268,7 @@ function createReturn(invoice) {
 }
 
 function formatDateTime(date, time) {
-	const dateStr = new Date(date).toLocaleDateString("en-US", {
+	const dateStr = parseDateOnly(date).toLocaleDateString("en-US", {
 		month: "short",
 		day: "numeric",
 		year: "numeric",

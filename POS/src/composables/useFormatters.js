@@ -3,6 +3,8 @@
  * Provides common formatting functions for use across all components
  */
 
+import { parseDateOnly } from "@/utils/dateOnly"
+
 /**
  * Format currency values to 2 decimal places
  * @param {number} amount - The amount to format
@@ -69,7 +71,7 @@ function formatTime(time) {
  */
 function formatDate(date) {
 	if (!date) return ""
-	return new Date(date).toLocaleDateString('en-GB', {
+	return parseDateOnly(date).toLocaleDateString('en-GB', {
 		day: '2-digit',
 		month: '2-digit',
 		year: '2-digit'
