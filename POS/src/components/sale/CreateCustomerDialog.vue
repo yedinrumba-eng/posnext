@@ -188,7 +188,7 @@ import { usePOSPermissions } from "@/composables/usePermissions"
 import { shiftState } from "@/composables/useShift"
 import { useToast } from "@/composables/useToast"
 import { useCountriesStore } from "@/stores/countries"
-import { resolveDefaultIsd } from "@/utils/defaultCountryCode"
+import { loadDefaultIsd } from "@/utils/defaultCountryCode"
 import { logger } from "@/utils/logger"
 import { Button, Dialog, Input, createResource } from "frappe-ui"
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue"
@@ -400,29 +400,29 @@ const posProfileResource = createResource({
 // =============================================================================
 
 const loadDialogData = async () => {
-	// Lazy load countries (non-blocking); awaited below, before the country code is resolved
-	const countriesReady = countriesStore.loadCountries().catch((err) => log.error("Error loading countries", err))
-
-	// Load form options
-	await territoriesResource.reload()
-	customerGroupsResource.reload()
-	checkPermissions()
-
-	// Default country code: POS Profile country, else the Company's (no hardcoded country)
-	if (props.posProfile) {
-		try {
-			await posProfileResource.reload()
-		} catch (err) {
-			log.error("Error loading POS Profile country", err)
-		}
+	// Default country code: POS Profile country, else the Company's (no hardcoded country).
+	// loadDefaultIsd never rejects, so a 403 on Territory (cashier) cannot skip the code.
+	const isd = await loadDefaultIsd({
+		loadCountries: () => countriesStore.loadCountries(),
+		loadOptions: [
+			["Territory", () => territoriesResource.reload()],
+			["Customer Group", () => customerGroupsResource.reload()],
+			["permissions", checkPermissions],
+		],
+		loadProfileCountry: props.posProfile
+			? async () => {
+					await posProfileResource.reload()
+					return posProfileResource.data?.country
+				}
+			: null,
+		getCompanyCountry: () => shiftState.value.company?.country,
+		getIsdMap: () => countriesStore.countryNameToISDMap,
+		onError: (label, err) => log.error(`Error loading ${label}`, err),
+	})
+	if (isd && !selectedCountryCode.value) {
+		selectedCountryCode.value = isd
+		if (!isEditMode.value) updateMobileNumber()
 	}
-	await countriesReady
-	const isd = resolveDefaultIsd(
-		posProfileResource.data?.country,
-		shiftState.value.company?.country,
-		countriesStore.countryNameToISDMap
-	)
-	if (isd) selectedCountryCode.value = isd
 }
 
 const checkPermissions = async () => {
