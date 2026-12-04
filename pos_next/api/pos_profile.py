@@ -272,14 +272,11 @@ def update_warehouse(pos_profile, warehouse):
 		if not warehouse:
 			frappe.throw(_("Warehouse is required"))
 
-		# Check if user has access to this POS Profile
-		has_access = frappe.db.exists(
-			"POS Profile User",
-			{"parent": pos_profile, "user": frappe.session.user}
-		)
-
-		if not has_access and not frappe.has_permission("POS Profile", "write"):
-			frappe.throw(_("You don't have permission to update this POS Profile"))
+		if not frappe.has_permission("POS Settings", "write"):
+			frappe.throw(
+				_("Only users who can edit POS Settings can change these settings"),
+				frappe.PermissionError,
+			)
 
 		# Get POS Profile to check company
 		profile_doc = frappe.get_doc("POS Profile", pos_profile)
@@ -304,6 +301,8 @@ def update_warehouse(pos_profile, warehouse):
 			"message": _("Warehouse updated successfully"),
 			"warehouse": warehouse
 		}
+	except frappe.PermissionError:
+		raise
 	except Exception as e:
 		frappe.log_error(frappe.get_traceback(), "Update Warehouse Error")
 		frappe.throw(_("Error updating warehouse: {0}").format(str(e)))

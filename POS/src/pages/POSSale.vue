@@ -227,7 +227,7 @@
 				style="max-height: calc(100vh - 60px - var(--header-height, 60px))"
 			>
 				<!-- Icon-Only Management Slider - Always Visible -->
-				<ManagementSlider @menu-clicked="handleManagementMenuClick" />
+				<ManagementSlider :can-edit-settings="canEditSettings" @menu-clicked="handleManagementMenuClick" />
 
 				<!-- Main Content Container -->
 				<div
@@ -1069,6 +1069,8 @@ import { Button, Dialog, createResource } from "frappe-ui";
 import { call } from "@/utils/apiWrapper";
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { useToast } from "@/composables/useToast";
+import { usePermissions } from "@/composables/usePermissions";
+import { canOpenManagementItem } from "@/utils/managementMenu";
 
 import { useCustomerSearchStore } from "@/stores/customerSearch";
 import { useItemSearchStore } from "@/stores/itemSearch";
@@ -1138,6 +1140,14 @@ const dividerRef = ref(null);
 useWidthObserver(containerRef, (width) => uiStore.updateLayoutBounds(width), { isPaused: () => uiStore.isResizing });
 const pendingPaymentAfterCustomer = ref(false);
 const logoutAfterClose = ref(false);
+// Only a POS Settings writer (a dev) sees the gear (spec 073a). The permission cache outlives a
+// logout (no page reload), so it is cleared before asking.
+const { checkPermission, clearCache: clearPermissionCache } = usePermissions();
+clearPermissionCache();
+const canEditSettings = ref(false);
+checkPermission("POS Settings", "write").then((allowed) => {
+	canEditSettings.value = allowed === true;
+});
 const editCustomer = ref(null); // Customer being edited (null for create mode)
 const showClearCacheDialog = ref(false);
 const clearCacheOverlayRef = ref(null);
@@ -2727,6 +2737,7 @@ function restoreBodyStyles() {
 
 // Management and Promotion handlers
 function handleManagementMenuClick(menuItem) {
+	if (!canOpenManagementItem(menuItem, canEditSettings.value)) return;
 	if (menuItem === "promotions") {
 		showPromotionManagement.value = true;
 	} else if (menuItem === "settings") {

@@ -133,14 +133,11 @@ def update_pos_settings(pos_profile, settings):
 	if isinstance(settings, str):
 		settings = json.loads(settings)
 
-	# Check if user has access to this POS Profile
-	has_access = frappe.db.exists(
-		"POS Profile User",
-		{"parent": pos_profile, "user": frappe.session.user}
-	)
-
-	if not has_access and not frappe.has_permission("POS Settings", "write"):
-		frappe.throw(_("You don't have permission to update this POS Profile"))
+	if not frappe.has_permission("POS Settings", "write"):
+		frappe.throw(
+			_("Only users who can edit POS Settings can change these settings"),
+			frappe.PermissionError,
+		)
 
 	# Check if settings exist
 	existing = frappe.db.exists("POS Settings", {"pos_profile": pos_profile})
