@@ -29,6 +29,13 @@ describe("shift dialog", () => {
 		expect(button[0]).toContain('v-if="showCloseAndOpenNew({ step, viewOnly })"')
 	})
 
+	it("ShiftOpeningDialog does not talk about closing the shift in view-only mode", () => {
+		const dialog = read("../components/ShiftOpeningDialog.vue")
+		expect(dialog).toContain(
+			"viewOnly ? __('You have an open shift.') : __('You have an open shift. Would you like to resume it or close it and open a new one?')",
+		)
+	})
+
 	it("POSSale routes every opener through openShiftDialog", () => {
 		const sale = read("../pages/POSSale.vue")
 		expect(count(sale, "openShiftDialog(true)")).toBe(2)

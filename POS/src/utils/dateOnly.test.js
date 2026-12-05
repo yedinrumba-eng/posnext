@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import { afterAll, describe, expect, it } from "vitest"
 import { useFormatters } from "../composables/useFormatters"
-import { parseDateOnly } from "./dateOnly"
+import { formatTimeOfDay, parseDateOnly } from "./dateOnly"
 
 const previousTZ = process.env.TZ
 process.env.TZ = "America/New_York"
@@ -44,5 +44,32 @@ describe("date-only values (spec 073b)", () => {
 			expect(source, file).not.toContain("new Date(date)")
 			expect(source, file).not.toContain("new Date(dateStr)")
 		}
+	})
+
+	it("formatTimeOfDay builds a 12-hour clock by hand", () => {
+		const table = [
+			["5:48:0.70655", "5:48 AM"],
+			["17:05:09", "5:05 PM"],
+			["00:00:00", "12:00 AM"],
+			["12:30:00", "12:30 PM"],
+			["23:59:59.999999", "11:59 PM"],
+			["9:7", "9:07 AM"],
+			["", ""],
+			[null, ""],
+			[undefined, ""],
+			["25:00:00", ""],
+			["5:60:00", ""],
+			["abc", ""],
+			["2026-12-03 05:48:00", ""],
+		]
+		for (const [input, expected] of table) {
+			expect(formatTimeOfDay(input), String(input)).toBe(expected)
+		}
+	})
+
+	it("history dialog shows the time through formatTimeOfDay", () => {
+		const source = read("../components/sale/InvoiceHistoryDialog.vue")
+		expect(source).toContain("formatTimeOfDay(time)")
+		expect(source).not.toContain("`${dateStr} ${time}`")
 	})
 })
