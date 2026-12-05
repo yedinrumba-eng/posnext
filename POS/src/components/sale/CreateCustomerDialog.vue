@@ -63,7 +63,7 @@
 										type="button"
 										@click="selectCountry(country)"
 										class="w-full flex items-center gap-3 px-3 py-2.5 hover:bg-gray-50 transition-colors text-start"
-										:class="{ 'bg-blue-50': selectedCountryCode === country.isd }"
+										:class="{ 'bg-blue-50': currentCountry?.name === country.name }"
 									>
 										<img
 											:src="`https://flagcdn.com/h24/${country.code.toLowerCase()}.png`"
@@ -188,7 +188,7 @@ import { usePOSPermissions } from "@/composables/usePermissions"
 import { shiftState } from "@/composables/useShift"
 import { useToast } from "@/composables/useToast"
 import { useCountriesStore } from "@/stores/countries"
-import { loadDefaultIsd } from "@/utils/defaultCountryCode"
+import { loadDefaultCountry, pickCountry } from "@/utils/defaultCountryCode"
 import { logger } from "@/utils/logger"
 import { Button, Dialog, Input, createResource } from "frappe-ui"
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue"
@@ -223,6 +223,8 @@ const emit = defineEmits(["update:modelValue", "customer-created", "customer-upd
 const hasPermission = ref(true)
 const checkingPermission = ref(false)
 const selectedCountryCode = ref("")
+const selectedCountryName = ref("")
+const defaultCountryName = ref("")
 const phoneNumber = ref("")
 const showCountryDropdown = ref(false)
 const countrySearchQuery = ref("")
@@ -251,10 +253,11 @@ const show = computed({
 
 const isEditMode = computed(() => !!props.customer?.name)
 
-const currentCountryCode = computed(() => {
-	const country = countriesStore.countries.find((c) => c.isd === selectedCountryCode.value)
-	return country?.code.toLowerCase() || ""
-})
+const currentCountry = computed(() =>
+	pickCountry(selectedCountryCode.value, countriesStore.countries, [selectedCountryName.value, defaultCountryName.value])
+)
+
+const currentCountryCode = computed(() => currentCountry.value?.code.toLowerCase() || "")
 
 const filteredCountries = computed(() => {
 	if (!countrySearchQuery.value) return countriesStore.countries
@@ -273,6 +276,7 @@ const handleFlagError = (e) => (e.target.style.display = "none")
 
 const selectCountry = (country) => {
 	selectedCountryCode.value = country.isd
+	selectedCountryName.value = country.name
 	showCountryDropdown.value = false
 	countrySearchQuery.value = ""
 	updateMobileNumber()
@@ -293,7 +297,7 @@ const handleClickOutside = (event) => {
 const updateTerritoryFromCountry = () => {
 	if (!territories.value.length) return
 
-	const country = countriesStore.countries.find((c) => c.isd === selectedCountryCode.value)
+	const country = currentCountry.value
 	if (!country) return
 
 	// Try exact match first
@@ -401,8 +405,8 @@ const posProfileResource = createResource({
 
 const loadDialogData = async () => {
 	// Default country code: POS Profile country, else the Company's (no hardcoded country).
-	// loadDefaultIsd never rejects, so a 403 on Territory (cashier) cannot skip the code.
-	const isd = await loadDefaultIsd({
+	// loadDefaultCountry never rejects, so a 403 on Territory (cashier) cannot skip the code.
+	const { country, isd } = await loadDefaultCountry({
 		loadCountries: () => countriesStore.loadCountries(),
 		loadOptions: [
 			["Territory", () => territoriesResource.reload()],
@@ -419,8 +423,10 @@ const loadDialogData = async () => {
 		getIsdMap: () => countriesStore.countryNameToISDMap,
 		onError: (label, err) => log.error(`Error loading ${label}`, err),
 	})
+	defaultCountryName.value = country
 	if (isd && !selectedCountryCode.value) {
 		selectedCountryCode.value = isd
+		selectedCountryName.value = country
 		if (!isEditMode.value) updateMobileNumber()
 	}
 }
@@ -457,6 +463,8 @@ const resetForm = () => {
 		territory: "All Territories",
 	})
 	selectedCountryCode.value = ""
+	selectedCountryName.value = ""
+	defaultCountryName.value = ""
 	phoneNumber.value = ""
 }
 
@@ -484,6 +492,7 @@ watch(
 				if (customer.mobile_no.includes("-")) {
 					const [code, ...rest] = customer.mobile_no.split("-")
 					selectedCountryCode.value = code
+					selectedCountryName.value = ""
 					phoneNumber.value = rest.join("-")
 				} else {
 					phoneNumber.value = customer.mobile_no
@@ -505,7 +514,7 @@ watch(
 	}
 )
 
-watch(selectedCountryCode, async () => {
+watch(() => currentCountry.value?.name, async () => {
 	await nextTick()
 	updateTerritoryFromCountry()
 })

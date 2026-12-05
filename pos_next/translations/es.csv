@@ -490,6 +490,7 @@
 "No payment methods configured for this POS Profile","No hay métodos de pago configurados para este perfil de POS",""
 "Existing Shift Found","Se encontró un turno existente",""
 "You have an open shift. Would you like to resume it or close it and open a new one?","Tiene un turno abierto. ¿Desea reanudarlo o cerrarlo y abrir uno nuevo?",""
+"You have an open shift.","Tiene un turno abierto.",""
 "<strong>POS Profile:</strong> {0}","<strong>Perfil de POS:</strong> {0}",""
 "<strong>Opened:</strong> {0}","<strong>Abierto:</strong> {0}",""
 "Resume Shift","Reanudar turno",""

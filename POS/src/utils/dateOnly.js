@@ -7,3 +7,15 @@ export function parseDateOnly(value) {
 	}
 	return new Date(value)
 }
+
+// "H:M:S.ffffff" (Frappe sends it without zero padding) -> "5:48 AM". Built by hand: it is the
+// store's wall-clock time, and toLocaleTimeString differs between Chrome (U+202F) and Node.
+export function formatTimeOfDay(value) {
+	if (typeof value !== "string") return ""
+	const match = value.trim().match(/^(\d{1,2}):(\d{1,2})(?::(\d{1,2})(?:\.\d+)?)?$/)
+	if (!match) return ""
+	const hours = Number(match[1])
+	const minutes = Number(match[2])
+	if (hours > 23 || minutes > 59) return ""
+	return `${hours % 12 || 12}:${String(minutes).padStart(2, "0")} ${hours < 12 ? "AM" : "PM"}`
+}

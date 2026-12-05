@@ -141,7 +141,7 @@
 <script setup>
 import { useToast } from "@/composables/useToast"
 import { formatCurrency as formatCurrencyUtil } from "@/utils/currency"
-import { parseDateOnly } from "@/utils/dateOnly"
+import { formatTimeOfDay, parseDateOnly } from "@/utils/dateOnly"
 import { getInvoiceStatusColor } from "@/utils/invoice"
 import { Button, Dialog, Input, createResource } from "frappe-ui"
 import { computed, ref, watch } from "vue"
@@ -273,9 +273,7 @@ function formatDateTime(date, time) {
 		day: "numeric",
 		year: "numeric",
 	})
-	if (time) {
-		return `${dateStr} ${time}`
-	}
-	return dateStr
+	const timeStr = formatTimeOfDay(time)
+	return timeStr ? `${dateStr} ${timeStr}` : dateStr
 }
 </script>
