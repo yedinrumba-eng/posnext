@@ -622,6 +622,7 @@
 "Item Not Found: No item found with barcode: {0}","Producto no encontrado: no hay ningún producto con el código de barras: {0}",""
 "Multiple Items Found: {0} items match barcode. Please refine search.","Se encontraron varios productos: {0} productos coinciden con el código de barras. Afine la búsqueda.",""
 "Multiple Items Found: {0} items match. Please select one.","Se encontraron varios productos: {0} productos coinciden. Seleccione uno.",""
+"{0} was already added by touch. The scan did not add it again.","{0} ya se agregó al tocarlo. El escaneo no lo agregó otra vez.",""
 "Loading invoice details...","Cargando detalles de la factura...",""
 "Return Against:","Devolución contra:",""
 "Taxes:","Impuestos:",""

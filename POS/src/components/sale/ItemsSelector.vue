@@ -719,6 +719,7 @@ import { usePOSSettingsStore } from "@/stores/posSettings"
 import { useStock } from "@/composables/useStock"
 import { formatCurrency as formatCurrencyUtil } from "@/utils/currency"
 import { useToast } from "@/composables/useToast"
+import { scanMatchesItem } from "@/utils/scanMatch"
 import { shownUom } from "@/utils/uomChoice"
 import { storeToRefs } from "pinia"
 import {
@@ -779,7 +780,7 @@ const viewMode = ref("grid")
 const lastKeyTime = ref(0)
 const barcodeBuffer = ref("")
 // Barcodes being searched right now: a repeated Enter for the same code must not add it twice
-const barcodesInFlight = new Set()
+const barcodesInFlight = new Map()
 const searchInputRef = ref(null)
 const scannerEnabled = ref(false)
 const autoAddEnabled = ref(false)
@@ -1148,7 +1149,7 @@ function onLongPressEnd() {
 	// If not a long press, trigger item selection
 	if (!longPressTriggered && longPressItem) {
 		itemHandledByLongPress = true
-		selectItem(longPressItem)
+		selectTouchedItem(longPressItem)
 	}
 	longPressTimer = null
 	longPressItem = null
@@ -1194,7 +1195,30 @@ function handleItemClick(itemCode) {
 		return
 	}
 	const item = filteredItems.value.find(i => i.item_code === itemCode)
-	selectItem(item)
+	selectTouchedItem(item)
+}
+
+function cartQuantity(itemCode) {
+	return props.cartItems.reduce((sum, line) => (line.item_code === itemCode ? sum + (Number(line.quantity) || 0) : sum), 0)
+}
+
+function selectTouchedItem(item) {
+	if (!item) return
+	const before = cartQuantity(item.item_code)
+	if (!selectItem(item) || cartQuantity(item.item_code) <= before) return
+	const touch = { itemCode: item.item_code, used: false }
+	for (const touches of barcodesInFlight.values()) touches.push(touch)
+}
+
+function selectScannedItem(item, autoAdd, touches) {
+	const touch = touches.find((t) => !t.used && t.itemCode === item.item_code)
+	if (touch) {
+		touch.used = true
+		showWarning(__('{0} was already added by touch. The scan did not add it again.', [item.item_name]))
+		itemStore.clearSearch()
+	} else if (selectItem(item, autoAdd)) {
+		itemStore.clearSearch()
+	}
 }
 
 async function handleBarcodeSearch(forceAutoAdd = false) {
@@ -1204,15 +1228,16 @@ async function handleBarcodeSearch(forceAutoAdd = false) {
 		return
 	}
 
-	barcodesInFlight.add(barcode)
+	const touches = []
+	barcodesInFlight.set(barcode, touches)
 	try {
-		await searchBarcode(barcode, forceAutoAdd)
+		await searchBarcode(barcode, forceAutoAdd, touches)
 	} finally {
 		barcodesInFlight.delete(barcode)
 	}
 }
 
-async function searchBarcode(barcode, forceAutoAdd) {
+async function searchBarcode(barcode, forceAutoAdd, touches) {
 	// Auto-add if explicitly requested (from scanner newline detection)
 	// OR if both scanner and auto-add modes are enabled
 	const shouldAutoAdd =
@@ -1224,9 +1249,7 @@ async function searchBarcode(barcode, forceAutoAdd) {
 
 		if (item) {
 			// Item found by barcode - validate stock and add to cart
-			if (selectItem(item, shouldAutoAdd)) {
-				itemStore.clearSearch()
-			}
+			selectScannedItem(item, shouldAutoAdd, touches)
 			return
 		}
 	} catch (error) {
@@ -1234,23 +1257,23 @@ async function searchBarcode(barcode, forceAutoAdd) {
 	}
 
 	// Fallback: If only one item matches in filtered results, auto-select it
-	if (filteredItems.value.length === 1) {
-		if (selectItem(filteredItems.value[0], shouldAutoAdd)) {
-			itemStore.clearSearch()
-		}
-	} else if (filteredItems.value.length === 0) {
+	const sameText = searchTerm.value.trim() === barcode
+	const matches = sameText && itemStore.searchSettledTerm === barcode ? filteredItems.value : []
+	if (matches.length === 1 && scanMatchesItem(barcode, matches[0])) {
+		selectScannedItem(matches[0], shouldAutoAdd, touches)
+	} else if (matches.length <= 1) {
 		showWarning(__('Item Not Found: No item found with barcode: {0}', [barcode]))
 
 		// If scanner mode is enabled, clear search immediately for next scan
-		if (shouldAutoAdd) {
+		if (shouldAutoAdd && sameText) {
 			itemStore.clearSearch()
 		}
 	} else {
 		if (shouldAutoAdd) {
 			// In scanner mode, don't show manual selection - just notify
-			showWarning(__('Multiple Items Found: {0} items match barcode. Please refine search.', [filteredItems.value.length]))
+			showWarning(__('Multiple Items Found: {0} items match barcode. Please refine search.', [matches.length]))
 		} else {
-			showWarning(__('Multiple Items Found: {0} items match. Please select one.', [filteredItems.value.length]))
+			showWarning(__('Multiple Items Found: {0} items match. Please select one.', [matches.length]))
 		}
 	}
 }

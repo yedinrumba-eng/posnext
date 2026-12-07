@@ -28,6 +28,7 @@ export const useItemSearchStore = defineStore("itemSearch", () => {
 	const loading = ref(false)
 	const loadingMore = ref(false)
 	const searching = ref(false) // Separate loading state for search
+	const searchSettledTerm = ref(null)
 	const posProfile = ref(null)
 	const cartItems = ref([])
 
@@ -58,6 +59,7 @@ export const useItemSearchStore = defineStore("itemSearch", () => {
 
 	// Search debounce timer
 	let searchDebounceTimer = null
+	let searchSeq = 0
 	let backgroundSyncInterval = null
 
 	// Real-time POS Profile update handler
@@ -1113,11 +1115,20 @@ export const useItemSearchStore = defineStore("itemSearch", () => {
 		}
 	}
 
-	async function searchItems(term) {
-		// Clear previous debounce timer
+	function cancelSearch() {
+		searchSeq += 1
+		searchSettledTerm.value = null
+		searching.value = false
 		if (searchDebounceTimer) {
 			clearTimeout(searchDebounceTimer)
+			searchDebounceTimer = null
 		}
+	}
+
+	async function searchItems(term) {
+		cancelSearch()
+		const seq = searchSeq
+		const isStale = () => seq !== searchSeq
 
 		// If search term is empty, clear search results
 		if (!term || term.trim().length === 0) {
@@ -1133,6 +1144,7 @@ export const useItemSearchStore = defineStore("itemSearch", () => {
 
 				// Get search limit once for this search operation
 				const searchLimit = performanceConfig.get("searchBatchSize") || 500
+				let shown = false
 
 				try {
 					// CACHE-FIRST STRATEGY:
@@ -1142,8 +1154,10 @@ export const useItemSearchStore = defineStore("itemSearch", () => {
 
 					log.debug(`Searching cache for: "${term}"`)
 					const cached = await offlineWorker.searchCachedItems(term, searchLimit)
+					if (isStale()) return resolve([])
 
 					if (cached && cached.length > 0) {
+						shown = true
 						// Show cached results immediately (instant!)
 						setSearchResults(cached)
 						searching.value = false
@@ -1162,9 +1176,12 @@ export const useItemSearchStore = defineStore("itemSearch", () => {
 						start: 0,
 						limit: searchLimit, // Dynamically adjusted based on device performance
 					})
+					if (isStale()) return resolve([])
 					const serverResults = response?.message || response || []
+					searchSettledTerm.value = term.trim()
 
 					if (serverResults.length > 0) {
+						shown = true
 						// Update with fresh server results
 						setSearchResults(serverResults)
 						log.success(`Found ${serverResults.length} items on server`)
@@ -1183,22 +1200,26 @@ export const useItemSearchStore = defineStore("itemSearch", () => {
 					}
 				} catch (error) {
 					log.error("Error searching items", error)
+					if (isStale()) return resolve([])
 
 					// If we haven't shown cache results yet, try cache as fallback
-					if (!searchResults.value || searchResults.value.length === 0) {
+					if (!shown) {
 						try {
 							const cached = await offlineWorker.searchCachedItems(term, searchLimit)
+							if (isStale()) return resolve([])
 							setSearchResults(cached || [])
 							resolve(cached || [])
 							log.info(`Fallback: found ${cached?.length || 0} items in cache`)
 						} catch (cacheError) {
 							log.error("Cache search also failed", cacheError)
+							if (isStale()) return resolve([])
 							setSearchResults([])
 							resolve([])
 						}
 					}
+					searchSettledTerm.value = term.trim()
 				} finally {
-					searching.value = false
+					if (!isStale()) searching.value = false
 				}
 			}, performanceConfig.get("searchDebounce")) // Reactive: auto-adjusted 500ms/300ms/150ms based on device
 		})
@@ -1256,21 +1277,15 @@ export const useItemSearchStore = defineStore("itemSearch", () => {
 			searchItems(term)
 		} else {
 			// Clear search results when term is cleared
+			cancelSearch()
 			setSearchResults([])
-			searching.value = false
 		}
 	}
 
 	function clearSearch() {
 		searchTerm.value = ""
+		cancelSearch()
 		setSearchResults([])
-		searching.value = false
-
-		// Clear debounce timer
-		if (searchDebounceTimer) {
-			clearTimeout(searchDebounceTimer)
-			searchDebounceTimer = null
-		}
 	}
 
 	/**
@@ -1421,6 +1436,7 @@ export const useItemSearchStore = defineStore("itemSearch", () => {
 		loading,
 		loadingMore,
 		searching,
+		searchSettledTerm,
 		posProfile,
 		cartItems,
 		hasMore,
