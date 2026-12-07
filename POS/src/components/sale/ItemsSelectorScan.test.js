@@ -11,6 +11,7 @@ vi.mock("@/stores/itemSearch", async () => {
 	const store = reactive({
 		filteredItems: ref([]),
 		searchTerm: ref(""),
+		searchSettledTerm: ref(null),
 		selectedItemGroup: ref(null),
 		itemGroups: ref([]),
 		loading: ref(false),
@@ -22,6 +23,7 @@ vi.mock("@/stores/itemSearch", async () => {
 		sortOrder: ref("asc"),
 		setSearchTerm(value) {
 			store.searchTerm = value
+			store.searchSettledTerm = value
 		},
 		clearSearch() {
 			store.searchTerm = ""
