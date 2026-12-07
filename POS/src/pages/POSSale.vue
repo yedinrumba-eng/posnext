@@ -1066,6 +1066,7 @@ import { useLocale } from "@/composables/useLocale";
 import { session } from "@/data/session";
 import { useUserData } from "@/data/user";
 import { parseError } from "@/utils/errorHandler";
+import { hasUomChoice } from "@/utils/uomChoice";
 import { needsWeightPrompt } from "@/utils/weight";
 import { offlineWorker } from "@/utils/offline/workerClient";
 import { printInvoiceByName } from "@/utils/printInvoice";
@@ -1958,7 +1959,7 @@ function handleItemSelected(item, autoAdd = false) {
 	}
 
 	// Check for UOMs
-	if (item.item_uoms && item.item_uoms.length > 0) {
+	if (hasUomChoice(item)) {
 		cartStore.setPendingItem(item, 1, "uom");
 		uiStore.showItemSelectionDialog = true;
 		return;

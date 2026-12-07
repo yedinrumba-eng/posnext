@@ -282,6 +282,10 @@ def get_item_detail(item, doc=None, warehouse=None, price_list=None, company=Non
 	res["item_group"] = item_group
 	res["brand"] = brand
 
+	# SNAP eligibility (Item.snap_eligible exists only on sites with SNAP tracking on)
+	if frappe.get_meta("Item").has_field("snap_eligible"):
+		res["snap_eligible"] = cint(frappe.db.get_value("Item", item_code, "snap_eligible"))
+
 	# Add UOMs data
 	uoms = frappe.get_all(
 		"UOM Conversion Detail",

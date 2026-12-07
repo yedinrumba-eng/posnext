@@ -777,6 +777,8 @@ const {
 const viewMode = ref("grid")
 const lastKeyTime = ref(0)
 const barcodeBuffer = ref("")
+// Barcodes being searched right now: a repeated Enter for the same code must not add it twice
+const barcodesInFlight = new Set()
 const searchInputRef = ref(null)
 const scannerEnabled = ref(false)
 const autoAddEnabled = ref(false)
@@ -1197,10 +1199,19 @@ function handleItemClick(itemCode) {
 async function handleBarcodeSearch(forceAutoAdd = false) {
 	const barcode = searchTerm.value.trim()
 
-	if (!barcode) {
+	if (!barcode || barcodesInFlight.has(barcode)) {
 		return
 	}
 
+	barcodesInFlight.add(barcode)
+	try {
+		await searchBarcode(barcode, forceAutoAdd)
+	} finally {
+		barcodesInFlight.delete(barcode)
+	}
+}
+
+async function searchBarcode(barcode, forceAutoAdd) {
 	// Auto-add if explicitly requested (from scanner newline detection)
 	// OR if both scanner and auto-add modes are enabled
 	const shouldAutoAdd =
