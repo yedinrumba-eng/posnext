@@ -33,7 +33,7 @@
 							{{ localItem.item_name }}
 						</h3>
 						<p class="text-sm text-gray-500 truncate">
-							{{ formatCurrency(localItem.price_list_rate || localItem.rate) }} / {{ localItem.stock_uom || __('Nos', null, 'UOM') }}
+							{{ formatCurrency(localItem.price_list_rate || localItem.rate) }}<span v-if="priceUom"> / {{ priceUom }}</span>
 						</p>
 					</div>
 				</div>
@@ -105,7 +105,7 @@
 					<!-- Right Column: UOM and Warehouse -->
 					<div class="flex flex-col gap-4">
 						<!-- UOM Selector -->
-						<div>
+						<div v-if="shownUom(localItem)">
 							<label class="block text-sm font-medium text-gray-700 mb-2 text-start">{{ __('UOM') }}</label>
 							<SelectInput v-model="localUom" :options="uomOptions" @change="handleUomChange" />
 						</div>
@@ -225,6 +225,7 @@ import { useToast } from "@/composables/useToast"
 import { usePOSSettingsStore } from "@/stores/posSettings"
 import { useSerialNumberStore } from "@/stores/serialNumber"
 import { getItemStock } from "@/utils/stockValidator"
+import { shownUom } from "@/utils/uomChoice"
 import { formatCurrency as formatCurrencyUtil, getCurrencySymbol } from "@/utils/currency"
 import { Button, Dialog } from "frappe-ui"
 import { computed, ref, watch } from "vue"
@@ -277,6 +278,11 @@ const availableUoms = computed(() => {
 		(u) => u.uom !== localItem.value.stock_uom,
 	)
 })
+
+// The price in the header is per stock unit, so judge that unit, not the line's
+const priceUom = computed(() =>
+	localItem.value ? shownUom({ ...localItem.value, uom: localItem.value.stock_uom }) : "",
+)
 
 const currencySymbol = computed(() => getCurrencySymbol(props.currency))
 

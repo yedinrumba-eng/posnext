@@ -867,7 +867,7 @@
 									</div>
 
 									<!-- UOM Selector Dropdown -->
-									<div class="relative group/uom">
+									<div v-if="shownUom(item)" class="relative group/uom">
 										<button
 											type="button"
 											@click="toggleUomDropdown(item.item_code, item.uom)"
@@ -1141,6 +1141,7 @@ import { useFormatters } from "@/composables/useFormatters";
 import { isOffline } from "@/utils/offline";
 import { offlineWorker } from "@/utils/offline/workerClient";
 import { logger } from "@/utils/logger";
+import { shownUom } from "@/utils/uomChoice";
 import { FeatherIcon } from "frappe-ui";
 
 const log = logger.create("InvoiceCart");
