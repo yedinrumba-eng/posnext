@@ -31,3 +31,51 @@ describe("a scanned item without another unit goes straight to the cart", () => 
 		expect(order).toEqual([...order].sort((a, b) => a - b))
 	})
 })
+
+// Spec 073g: the scan queue lives in POSSale and gates the actions that would leave scanned items behind.
+describe("scanned items are never left behind", () => {
+	it("P1 four actions stop while scans are pending and two others do not open the payment", () => {
+		const sale = read("./POSSale.vue")
+		for (const name of [
+			"handleProceedToPayment",
+			"handleSaveDraft",
+			"handleLoadDraft",
+			"handleChargeAppOrder",
+		]) {
+			expect(body(sale, name).trimStart(), name).toMatch(/^if \(scansPending\(\)\) return;/)
+		}
+		for (const name of ["handleCustomerSelected", "handleErrorRetry"]) {
+			expect(body(sale, name), name).toContain(
+				"if (!scansPending()) uiStore.showPaymentDialog = true;",
+			)
+			expect(body(sale, name).split("uiStore.showPaymentDialog = true;"), name).toHaveLength(2)
+		}
+		const scansPending = body(sale, "scansPending")
+		expect(scansPending).toContain("scanQueue.pending === 0")
+		expect(scansPending).toContain(
+			'showWarning(__("Wait until the scanned items are in the cart."));',
+		)
+	})
+
+	it("P2 the selector gets the queue, clearCart and unmount empty it, and four windows block it", () => {
+		const sale = read("./POSSale.vue")
+		expect(sale).toContain('import { createScanQueue } from "@/utils/scanQueue";')
+		expect(sale).toMatch(/<ItemsSelector[^>]*:scan-queue="scanQueue"/)
+		expect(sale).toMatch(
+			/cartStore\.\$onAction\(\(\{ name \}\) => \{\s*if \(name === "clearCart"\) scanQueue\.clear\(\);/,
+		)
+		expect(sale).toContain("onUnmounted(() => scanQueue.clear());")
+		const start = sale.indexOf("const scanQueue = createScanQueue({")
+		expect(start).not.toBe(-1)
+		const config = sale.slice(start, sale.indexOf("\n});", start))
+		const blocked = config.slice(config.indexOf("isBlocked:"))
+		for (const window of [
+			"weightDialogOpen.value",
+			"uiStore.showItemSelectionDialog",
+			"uiStore.showBatchSerialDialog",
+			"uiStore.showPaymentDialog",
+		]) {
+			expect(blocked, window).toContain(window)
+		}
+	})
+})

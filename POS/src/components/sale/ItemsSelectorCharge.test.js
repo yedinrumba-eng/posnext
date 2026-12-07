@@ -61,7 +61,8 @@ beforeEach(async () => {
 	vi.spyOn(console, "error").mockImplementation(() => {})
 	setActivePinia(createPinia()); store = useItemSearchStore(); await store.setPosProfile("P1", false)
 	cart = reactive([])
-	w = shallowMount(ItemsSelector, { props: { cartItems: cart, currency: "USD", onItemSelected: (item) => {
+	const scanQueue = { pending: 0, notices: [], enqueue: vi.fn(), touched: vi.fn(), clear: vi.fn(), dismiss: vi.fn() }
+	w = shallowMount(ItemsSelector, { props: { cartItems: cart, currency: "USD", scanQueue, onItemSelected: (item) => {
 		if (refuse) return
 		const l = cart.find((x) => x.item_code === item.item_code); if (l) l.quantity++; else cart.push({ item_code: item.item_code, quantity: 1 })
 	} }, global: { mocks: { __: tr } } })
@@ -84,10 +85,6 @@ describe("fallback", () => {
 	it("C10 auto-add keeps the new text", async () => {
 		await w.get('[aria-label="Enable auto-add"]').trigger("click"); await scan("B"); await type("A1"); await nf(0); expect(qty()).toEqual({}); expect(net.warnings).toHaveLength(1); expect(store.searchTerm).toBe("A1")
 	})
-	it("C5 digits contained", async () => {
-		await search("12345", [mk("9912345")]); await enter(); await nf(0); expect(qty()).toEqual({}); expect(net.warnings).toHaveLength(1)
-	})
-	it("C6 leading zeros", async () => { await search("73390055493", [mk("0073390055493")]); await enter(); await nf(0); expect(qty()).toEqual({ "0073390055493": 1 }) })
 	it("C7 name", async () => { await search("prod", [A]); await enter(); await nf(0); expect(qty()).toEqual({ A: 1 }); expect(store.searchTerm).toBe(""); expect(net.warnings).toEqual([]) })
 	it("C8 offline", async () => { net.cache = { prod: [A] }; await type("prod"); await later(); net.items[0].reject(new Error("off")); await later(0); await enter(); await nf(0); expect(qty()).toEqual({ A: 1 }) })
 	it("C9 unsettled", async () => {

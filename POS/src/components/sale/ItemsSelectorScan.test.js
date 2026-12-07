@@ -76,9 +76,20 @@ const ITEM = { item_code: "ITEM-1", item_name: "Item 1", rate: 1.99, stock_uom: 
 let pending
 let consoleError
 
-function mountSelector() {
+function fakeQueue() {
+	return {
+		pending: 0,
+		notices: [],
+		enqueue: vi.fn(),
+		touched: vi.fn(),
+		clear: vi.fn(),
+		dismiss: vi.fn(),
+	}
+}
+
+function mountSelector(scanQueue = fakeQueue()) {
 	return shallowMount(ItemsSelector, {
-		props: { posProfile: "P1", cartItems: [], currency: "USD" },
+		props: { posProfile: "P1", cartItems: [], currency: "USD", scanQueue },
 		global: { mocks: { __: translate } },
 	})
 }
@@ -172,5 +183,25 @@ describe("barcode search ignores the same code while it is in flight", () => {
 		await scan(wrapper, "AA")
 		expect(mocks.searchByBarcode).toHaveBeenCalledTimes(2)
 		expect(mocks.searchByBarcode.mock.calls.map((call) => call[0])).toEqual(["A", "AA"])
+	})
+
+	it("spec 073g: five digit codes without pause leave the box empty after each Enter and reach the queue in order", () => {
+		const queue = fakeQueue()
+		const wrapper = mountSelector(queue)
+		const el = wrapper.get("#item-search").element
+		const codes = ["1001", "1002", "1003", "1004", "1005"]
+		for (const code of codes) {
+			for (const ch of code) {
+				el.dispatchEvent(new KeyboardEvent("keydown", { key: ch, bubbles: true }))
+				el.value += ch
+				el.dispatchEvent(new Event("input", { bubbles: true }))
+			}
+			el.dispatchEvent(
+				new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
+			)
+			expect(el.value).toBe("")
+		}
+		expect(queue.enqueue.mock.calls).toEqual(codes.map((code) => [code, false]))
+		expect(mocks.searchByBarcode).not.toHaveBeenCalled()
 	})
 })
