@@ -235,6 +235,24 @@
 			</div>
 		</div>
 
+		<!-- Scanned codes that did not enter the cart: stays until dismissed (spec 073g) -->
+		<div
+			v-if="scanQueue.notices.length"
+			role="alert"
+			class="mx-1.5 sm:mx-3 my-1.5 p-2 bg-red-50 border border-red-300 rounded-lg text-xs text-red-800 flex items-start gap-2"
+		>
+			<div class="flex-1 min-w-0 max-h-24 overflow-y-auto">
+				<p v-for="(notice, index) in scanQueue.notices" :key="index">{{ notice }}</p>
+			</div>
+			<button
+				type="button"
+				@click="scanQueue.dismiss()"
+				class="flex-shrink-0 px-2 py-1 rounded bg-red-100 hover:bg-red-200 font-medium touch-manipulation"
+			>
+				{{ __('Dismiss') }}
+			</button>
+		</div>
+
 		<!-- Initial Loading State - Only for first load -->
 		<div v-if="loading && !filteredItems" class="flex-1 flex items-center justify-center p-3">
 			<div class="text-center py-8">
@@ -749,6 +767,10 @@ const props = defineProps({
 		type: String,
 		default: "USD",
 	},
+	scanQueue: {
+		type: Object,
+		required: true,
+	},
 })
 
 const emit = defineEmits(["item-selected"])
@@ -874,7 +896,11 @@ const searchMode = computed(() => {
 	return "default"
 })
 
-const searchPlaceholder = computed(() => SEARCH_PLACEHOLDERS[searchMode.value])
+const searchPlaceholder = computed(() =>
+	props.scanQueue.pending > 0
+		? __("Adding {0} scanned items...", [props.scanQueue.pending])
+		: SEARCH_PLACEHOLDERS[searchMode.value],
+)
 
 // Watch for cart items and pos profile changes (optimized - uses length + hash instead of deep watch)
 // Tracks: length, item_code, quantity, and amount to detect all cart changes including array replacements
@@ -1208,6 +1234,7 @@ function selectTouchedItem(item) {
 	if (!selectItem(item) || cartQuantity(item.item_code) <= before) return
 	const touch = { itemCode: item.item_code, used: false }
 	for (const touches of barcodesInFlight.values()) touches.push(touch)
+	props.scanQueue.touched(touch)
 }
 
 function selectScannedItem(item, autoAdd, touches) {
@@ -1223,6 +1250,14 @@ function selectScannedItem(item, autoAdd, touches) {
 
 async function handleBarcodeSearch(forceAutoAdd = false) {
 	const barcode = searchTerm.value.trim()
+
+	// Digit codes go to the scan queue in the same step: the box is emptied at once so the next scan starts clean
+	if (/^\d+$/.test(barcode)) {
+		itemStore.clearSearch()
+		if (searchInputRef.value) searchInputRef.value.value = ""
+		props.scanQueue.enqueue(barcode, forceAutoAdd)
+		return
+	}
 
 	if (!barcode || barcodesInFlight.has(barcode)) {
 		return

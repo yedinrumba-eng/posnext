@@ -323,6 +323,7 @@
 								:pos-profile="shiftStore.profileName"
 								:cart-items="cartStore.invoiceItems"
 								:currency="shiftStore.profileCurrency"
+								:scan-queue="scanQueue"
 								@item-selected="handleItemSelected"
 							/>
 						</div>
@@ -1069,6 +1070,7 @@ import { parseError } from "@/utils/errorHandler";
 import { hasUomChoice } from "@/utils/uomChoice";
 import { needsWeightPrompt } from "@/utils/weight";
 import { offlineWorker } from "@/utils/offline/workerClient";
+import { createScanQueue } from "@/utils/scanQueue";
 import { printInvoiceByName } from "@/utils/printInvoice";
 import { Button, Dialog, createResource } from "frappe-ui";
 import { call } from "@/utils/apiWrapper";
@@ -1333,6 +1335,7 @@ const { busy: appOrderBusy, charge: chargeAppOrder } = createAppOrderCharger({
 });
 
 async function handleChargeAppOrder(orderId) {
+	if (scansPending()) return;
 	const outcome = await chargeAppOrder(orderId);
 	if (outcome === "cart_not_empty") {
 		showWarning(__("Clear the cart first to charge an app order."));
@@ -1892,6 +1895,33 @@ function handleShiftClosed() {
 const weightDialogOpen = ref(false);
 const weightItem = ref(null);
 
+// Scanned codes wait here and enter the cart one at a time (spec 073g)
+const scanQueue = createScanQueue({
+	search: (code) => (offlineStore.isOffline ? null : itemStore.searchByBarcode(code)),
+	searchCache: (code) => offlineWorker.searchCachedItems(code, 500),
+	add: handleItemSelected,
+	quantity: (code) =>
+		cartStore.invoiceItems.reduce(
+			(sum, line) => (line.item_code === code ? sum + (Number(line.quantity) || 0) : sum),
+			0
+		),
+	isBlocked: () =>
+		weightDialogOpen.value ||
+		uiStore.showItemSelectionDialog ||
+		uiStore.showBatchSerialDialog ||
+		uiStore.showPaymentDialog,
+});
+cartStore.$onAction(({ name }) => {
+	if (name === "clearCart") scanQueue.clear();
+});
+onUnmounted(() => scanQueue.clear());
+
+function scansPending() {
+	if (scanQueue.pending === 0) return false;
+	showWarning(__("Wait until the scanned items are in the cart."));
+	return true;
+}
+
 function handleWeightConfirmed(weight) {
 	try {
 		cartStore.addItem(weightItem.value, weight, false, shiftStore.currentProfile);
@@ -2004,7 +2034,7 @@ function handleCustomerSelected(selectedCustomer) {
 
 		if (pendingPaymentAfterCustomer.value) {
 			pendingPaymentAfterCustomer.value = false;
-			uiStore.showPaymentDialog = true;
+			if (!scansPending()) uiStore.showPaymentDialog = true;
 		}
 	} else {
 		cartStore.setCustomer(null);
@@ -2024,6 +2054,7 @@ function handleEditCustomer(customer) {
 }
 
 function handleProceedToPayment() {
+	if (scansPending()) return;
 	if (cartStore.isEmpty) {
 		showWarning(__("Please add items to cart before proceeding to payment"));
 		return;
@@ -2058,7 +2089,7 @@ async function handleErrorRetry() {
 	uiStore.clearError();
 	if (uiStore.errorRetryAction === "payment") {
 		setTimeout(() => {
-			uiStore.showPaymentDialog = true;
+			if (!scansPending()) uiStore.showPaymentDialog = true;
 		}, 300);
 	} else if (uiStore.errorRetryAction === "sync") {
 		await offlineStore.loadPendingInvoices();
@@ -2330,6 +2361,7 @@ function logoutWithCloseShift() {
 }
 
 async function handleSaveDraft() {
+	if (scansPending()) return;
 	const savedDraft = await draftsStore.saveDraftInvoice(
 		cartStore.invoiceItems,
 		cartStore.customer,
@@ -2345,6 +2377,7 @@ async function handleSaveDraft() {
 }
 
 async function handleLoadDraft(draft) {
+	if (scansPending()) return;
 	try {
 		// If current cart has items, save it as draft before loading new one
 		if (!cartStore.isEmpty) {
