@@ -1940,20 +1940,6 @@ function handleItemSelected(item, autoAdd = false) {
 		weightDialogOpen.value = true;
 		return;
 	}
-	// Auto-add mode
-	if (autoAdd) {
-		try {
-			cartStore.addItem(item, 1, true, shiftStore.currentProfile);
-		} catch (error) {
-			uiStore.showError(
-				__("Insufficient Stock"),
-				error.message,
-				__("Item: {0}", [item.item_code])
-			);
-		}
-		return;
-	}
-
 	// Check stock availability first (before any dialogs)
 	// Skip validation for batch/serial items - they have their own validation in the dialog
 	// Product Bundles have calculated stock based on component availability
@@ -1979,6 +1965,20 @@ function handleItemSelected(item, autoAdd = false) {
 			);
 			return;
 		}
+	}
+
+	// Auto-add mode
+	if (autoAdd) {
+		try {
+			cartStore.addItem(item, 1, true, shiftStore.currentProfile);
+		} catch (error) {
+			uiStore.showError(
+				__("Insufficient Stock"),
+				error.message,
+				__("Item: {0}", [item.item_code])
+			);
+		}
+		return;
 	}
 
 	// Check for variants
@@ -2100,6 +2100,7 @@ async function handleErrorRetry() {
 }
 
 async function handlePaymentCompleted(paymentData) {
+	const releaseScans = scanQueue.hold();
 	try {
 		cartStore.setKitchenOrderType(paymentData.kitchen_order_type ?? null);
 		const customerValue = cartStore.customer?.name || cartStore.customer;
@@ -2174,6 +2175,7 @@ async function handlePaymentCompleted(paymentData) {
 			}
 			uiStore.showPaymentDialog = false;
 			cartStore.clearCart();
+			releaseScans();
 			// Reset cart hash after successful payment
 			previousCartHash = "";
 
@@ -2200,6 +2202,7 @@ async function handlePaymentCompleted(paymentData) {
 
 				uiStore.showPaymentDialog = false;
 				cartStore.clearCart();
+				releaseScans();
 				// Reset cart hash after successful payment
 				previousCartHash = "";
 
@@ -2246,6 +2249,8 @@ async function handlePaymentCompleted(paymentData) {
 		} else {
 			showWarning(errorContext.message);
 		}
+	} finally {
+		releaseScans();
 	}
 }
 

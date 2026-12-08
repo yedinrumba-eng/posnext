@@ -35,7 +35,9 @@ export function createScanQueue({ search, searchCache, add, quantity, isBlocked 
 
 	const state = reactive({
 		pending: 0,
+		holds: 0,
 		notices: [],
+		hold,
 		enqueue,
 		touched,
 		clear,
@@ -58,7 +60,7 @@ export function createScanQueue({ search, searchCache, add, quantity, isBlocked 
 	function waitUntilOpen() {
 		return new Promise((resolve) => {
 			const stop = watch(
-				isBlocked,
+				() => isBlocked() || state.holds > 0,
 				(blocked) => {
 					if (!blocked) release()
 				},
@@ -80,7 +82,7 @@ export function createScanQueue({ search, searchCache, add, quantity, isBlocked 
 			notify(__("Item Not Found: No item found with barcode: {0}", [entry.code]))
 			return
 		}
-		while (isBlocked()) {
+		while (isBlocked() || state.holds > 0) {
 			await waitUntilOpen()
 			if (gen !== generation) return
 		}
@@ -118,6 +120,17 @@ export function createScanQueue({ search, searchCache, add, quantity, isBlocked 
 			state.pending = entries.length
 		}
 		if (gen === generation) running = false
+	}
+
+	// Keeps the queue from adding while a sale is on its way; the returned function lets go only once.
+	function hold() {
+		state.holds += 1
+		let released = false
+		return () => {
+			if (released) return
+			released = true
+			state.holds -= 1
+		}
 	}
 
 	function enqueue(code, autoAdd) {
