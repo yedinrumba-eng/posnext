@@ -78,4 +78,25 @@ describe("scanned items are never left behind", () => {
 			expect(blocked, window).toContain(window)
 		}
 	})
+
+	it("P3 handlePaymentCompleted holds the queue from its first line and lets go after each clearCart and in a finally", () => {
+		const handler = body(read("./POSSale.vue"), "handlePaymentCompleted")
+		expect(handler.trimStart()).toMatch(/^const releaseScans = scanQueue\.hold\(\);\s*try \{/)
+		expect(handler.match(/cartStore\.clearCart\(\);/g)).toHaveLength(2)
+		expect(handler.match(/cartStore\.clearCart\(\);\n\s*releaseScans\(\);/g)).toHaveLength(2)
+		expect(handler).toMatch(/\} finally \{\s*releaseScans\(\);\s*\}\s*$/)
+	})
+
+	it("P4 handleItemSelected checks stock before the Auto-add block, and that goes before the variants check", () => {
+		const handler = body(read("./POSSale.vue"), "handleItemSelected")
+		expect(handler.match(/\/\/ Auto-add mode/g)).toHaveLength(1)
+		const stock = handler.indexOf("settingsStore.shouldEnforceStockValidation()")
+		const autoAdd = handler.indexOf("// Auto-add mode")
+		const variants = handler.indexOf("// Check for variants")
+		expect(stock).not.toBe(-1)
+		expect(autoAdd).not.toBe(-1)
+		expect(variants).not.toBe(-1)
+		expect(stock).toBeLessThan(autoAdd)
+		expect(autoAdd).toBeLessThan(variants)
+	})
 })
