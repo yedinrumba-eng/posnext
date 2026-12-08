@@ -20,6 +20,7 @@
 
 		<!-- Products -->
 		<button
+			v-if="canLookupStock"
 			@click="handleMenuClick('products')"
 			:class="[
 				'w-12 h-12 rounded-lg flex items-center justify-center transition-all relative group',
@@ -81,6 +82,7 @@ import { ref } from "vue"
 
 defineProps({
 	canEditSettings: { type: Boolean, default: false },
+	canLookupStock: { type: Boolean, default: false },
 })
 
 const emit = defineEmits(["menu-clicked"])

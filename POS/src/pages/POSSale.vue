@@ -228,7 +228,7 @@
 				style="max-height: calc(100vh - 60px - var(--header-height, 60px))"
 			>
 				<!-- Icon-Only Management Slider - Always Visible -->
-				<ManagementSlider :can-edit-settings="canEditSettings" @menu-clicked="handleManagementMenuClick" />
+				<ManagementSlider :can-edit-settings="canEditSettings" :can-lookup-stock="canLookupStock" @menu-clicked="handleManagementMenuClick" />
 
 				<!-- Main Content Container -->
 				<div
@@ -324,6 +324,7 @@
 								:cart-items="cartStore.invoiceItems"
 								:currency="shiftStore.profileCurrency"
 								:scan-queue="scanQueue"
+								:can-lookup-stock="canLookupStock"
 								@item-selected="handleItemSelected"
 							/>
 						</div>
@@ -1155,6 +1156,11 @@ const canEditSettings = ref(false);
 checkPermission("POS Settings", "write").then((allowed) => {
 	canEditSettings.value = allowed === true;
 });
+// Stock Lookup (the Products button and the stock badge) is for who may read Warehouse (spec 073h).
+const canLookupStock = ref(false);
+checkPermission("Warehouse", "read").then((allowed) => {
+	canLookupStock.value = allowed === true;
+});
 // "View Shift" opens the shift dialog view-only (no Close & Open New); closing it resets that.
 const shiftViewOnly = ref(false);
 watch(
@@ -1917,7 +1923,8 @@ cartStore.$onAction(({ name }) => {
 onUnmounted(() => scanQueue.clear());
 
 function scansPending() {
-	if (scanQueue.pending === 0) return false;
+	const unfinished = itemsSelectorRef.value?.scanUnfinished() === true;
+	if (scanQueue.pending === 0 && !unfinished) return false;
 	showWarning(__("Wait until the scanned items are in the cart."));
 	return true;
 }
@@ -2799,7 +2806,7 @@ function restoreBodyStyles() {
 
 // Management and Promotion handlers
 function handleManagementMenuClick(menuItem) {
-	if (!canOpenManagementItem(menuItem, canEditSettings.value)) return;
+	if (!canOpenManagementItem(menuItem, canEditSettings.value, canLookupStock.value)) return;
 	if (menuItem === "promotions") {
 		showPromotionManagement.value = true;
 	} else if (menuItem === "settings") {

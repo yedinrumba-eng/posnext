@@ -311,10 +311,10 @@
 						<!-- Stock Badge - Tap to select, long press to view warehouse availability -->
 						<div
 							v-if="item.is_stock_item || item.is_bundle"
-							@pointerdown="longPressEnabled(kioskMode) && onLongPressStart(item)"
-							@pointerup="longPressEnabled(kioskMode) && onLongPressEnd()"
-							@pointercancel="longPressEnabled(kioskMode) && clearLongPress()"
-							@pointerleave="longPressEnabled(kioskMode) && clearLongPress()"
+							@pointerdown="longPressEnabled(kioskMode) && canLookupStock && onLongPressStart(item)"
+							@pointerup="longPressEnabled(kioskMode) && canLookupStock && onLongPressEnd()"
+							@pointercancel="longPressEnabled(kioskMode) && canLookupStock && clearLongPress()"
+							@pointerleave="longPressEnabled(kioskMode) && canLookupStock && clearLongPress()"
 							:class="[
 								'absolute -top-1.5 -end-1.5 sm:-top-2 sm:-end-2 rounded-md shadow-lg z-10',
 								'px-2 sm:px-2.5 py-1 sm:py-1 text-[10px] sm:text-xs font-bold',
@@ -323,7 +323,7 @@
 								getStockStatus((item.actual_qty ?? item.stock_qty ?? 0)).color,
 								getStockStatus((item.actual_qty ?? item.stock_qty ?? 0)).textColor
 							]"
-							:title="__('Check availability in other warehouses')"
+							:title="canLookupStock ? __('Check availability in other warehouses') : null"
 						>
 							{{ Math.floor((item.actual_qty ?? item.stock_qty ?? 0)) }}
 						</div>
@@ -378,7 +378,7 @@
 
 							<!-- Info Icon Overlay - Tap to select, long press to show warehouse availability -->
 							<div
-								v-if="(item.is_stock_item || item.is_bundle) && (item.actual_qty ?? item.stock_qty ?? 0) <= 0"
+								v-if="canLookupStock && (item.is_stock_item || item.is_bundle) && (item.actual_qty ?? item.stock_qty ?? 0) <= 0"
 								@pointerdown="onLongPressStart(item)"
 								@pointerup="onLongPressEnd"
 								@pointercancel="clearLongPress"
@@ -576,10 +576,10 @@
 								<!-- Stock Badge - Tap to select, long press to view warehouse availability -->
 								<div
 									v-if="item.is_stock_item || item.is_bundle"
-									@pointerdown="onLongPressStart(item)"
-									@pointerup="onLongPressEnd"
-									@pointercancel="clearLongPress"
-									@pointerleave="clearLongPress"
+									@pointerdown="canLookupStock && onLongPressStart(item)"
+									@pointerup="canLookupStock && onLongPressEnd()"
+									@pointercancel="canLookupStock && clearLongPress()"
+									@pointerleave="canLookupStock && clearLongPress()"
 									:class="[
 										'inline-block px-1.5 sm:px-3 py-0.5 sm:py-1.5 rounded-md shadow-sm',
 										'text-[10px] sm:text-sm font-bold cursor-pointer select-none',
@@ -587,7 +587,7 @@
 										getStockStatus((item.actual_qty ?? item.stock_qty ?? 0)).color,
 										getStockStatus((item.actual_qty ?? item.stock_qty ?? 0)).textColor
 									]"
-									:title="__('Check availability in other warehouses')"
+									:title="canLookupStock ? __('Check availability in other warehouses') : null"
 								>
 									{{ Math.floor((item.actual_qty ?? item.stock_qty ?? 0)) }}
 								</div>
@@ -737,6 +737,7 @@ import { usePOSSettingsStore } from "@/stores/posSettings"
 import { useStock } from "@/composables/useStock"
 import { formatCurrency as formatCurrencyUtil } from "@/utils/currency"
 import { useToast } from "@/composables/useToast"
+import { createScanCatcher, isWindowOpen } from "@/utils/scanCatcher"
 import { scanMatchesItem } from "@/utils/scanMatch"
 import { shownUom } from "@/utils/uomChoice"
 import { storeToRefs } from "pinia"
@@ -771,6 +772,7 @@ const props = defineProps({
 		type: Object,
 		required: true,
 	},
+	canLookupStock: { type: Boolean, default: false },
 })
 
 const emit = defineEmits(["item-selected"])
@@ -1038,6 +1040,9 @@ onMounted(() => {
 
 	// Add click outside listener for sort dropdown
 	document.addEventListener('click', handleClickOutside)
+
+	// Scans enter wherever the focus is (spec 073h); capture so a focused button never gets the Enter
+	window.addEventListener("keydown", scanCatcher.onKeydown, true)
 })
 
 onUnmounted(() => {
@@ -1060,6 +1065,32 @@ onUnmounted(() => {
 
 	// Remove click outside listener for sort dropdown
 	document.removeEventListener('click', handleClickOutside)
+
+	window.removeEventListener("keydown", scanCatcher.onKeydown, true)
+})
+
+// Scans typed outside the search box (spec 073h)
+function emptySearchBox() {
+	if (autoSearchTimer.value) {
+		clearTimeout(autoSearchTimer.value)
+	}
+	autoSearchTimer.value = null
+	itemStore.clearSearch()
+	if (searchInputRef.value) searchInputRef.value.value = ""
+}
+
+function notAdded(code) {
+	const text = __('Not added to the cart: {0}', [code])
+	props.scanQueue.notices.push(text)
+	if (isWindowOpen()) showWarning(text)
+}
+
+const scanCatcher = createScanCatcher({
+	searchInput: () => searchInputRef.value || null,
+	emptySearchBox,
+	isWindowOpen,
+	enqueue: (code) => props.scanQueue.enqueue(code, autoAddEnabled.value),
+	notAdded,
 })
 
 // Handle keydown for barcode scanner detection
@@ -1371,6 +1402,7 @@ function showWarehouseAvailability(item) {
 
 // Expose methods for parent component
 defineExpose({
+	scanUnfinished: () => scanCatcher.unfinished(),
 	loadItems: () => itemStore.loadAllItems(props.posProfile),
 	loadItemGroups: () => itemStore.loadItemGroups(),
 	loadMoreItems: () => itemStore.loadMoreItems(),
