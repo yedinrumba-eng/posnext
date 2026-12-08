@@ -316,83 +316,107 @@ def get_item_detail(item, doc=None, warehouse=None, price_list=None, company=Non
 	return res
 
 
+def _find_by_barcode(barcode, pos_profile):
+	"""Look the barcode up; return the item details, or None when no item has it."""
+	# Parse pos_profile if it's a JSON string
+	if isinstance(pos_profile, str):
+		try:
+			pos_profile = json.loads(pos_profile)
+		except (json.JSONDecodeError, ValueError):
+			pass  # It's already a plain string
+
+	# Ensure pos_profile is a string (handle dict or string input)
+	if isinstance(pos_profile, dict):
+		pos_profile = pos_profile.get("name") or pos_profile.get("pos_profile")
+
+	if not pos_profile:
+		frappe.throw(_("POS Profile is required"))
+
+	# Search for item by barcode - also get UOM if barcode has specific UOM
+	barcode_data = frappe.db.get_value(
+		"Item Barcode", {"barcode": barcode}, ["parent", "uom"], as_dict=True
+	)
+
+	if barcode_data:
+		item_code = barcode_data.parent
+		barcode_uom = barcode_data.uom
+	else:
+		# Try searching in item code field directly
+		item_code = frappe.db.get_value("Item", {"name": barcode})
+		barcode_uom = None
+
+	if not item_code:
+		return None
+
+	# Get POS Profile details
+	pos_profile_doc = frappe.get_cached_doc("POS Profile", pos_profile)
+
+	# Validate POS Profile has required fields
+	if not pos_profile_doc.warehouse:
+		frappe.throw(_("Warehouse not set in POS Profile {0}").format(pos_profile))
+	if not pos_profile_doc.selling_price_list:
+		frappe.throw(_("Selling Price List not set in POS Profile {0}").format(pos_profile))
+	if not pos_profile_doc.company:
+		frappe.throw(_("Company not set in POS Profile {0}").format(pos_profile))
+
+	# Get item doc
+	item_doc = frappe.get_cached_doc("Item", item_code)
+
+	# Check if item is allowed for sales
+	if not item_doc.is_sales_item:
+		frappe.throw(_("Item {0} is not allowed for sales").format(item_code))
+
+	# Prepare item dict for get_item_detail
+	item = {
+		"item_code": item_code,
+		"has_batch_no": item_doc.has_batch_no or 0,
+		"has_serial_no": item_doc.has_serial_no or 0,
+		"is_stock_item": item_doc.is_stock_item or 0,
+		"pos_profile": pos_profile,
+	}
+
+	# Include UOM from barcode if available
+	if barcode_uom:
+		item["uom"] = barcode_uom
+
+	# Get item details
+	item_details = get_item_detail(
+		item=json.dumps(item),
+		warehouse=pos_profile_doc.warehouse,
+		price_list=pos_profile_doc.selling_price_list,
+		company=pos_profile_doc.company,
+	)
+
+	return item_details
+
+
 @frappe.whitelist()
 def search_by_barcode(barcode, pos_profile):
 	"""Search item by barcode"""
+	# Frappe copies form_dict into every Error Log of this request: keep the scanned number out of it
+	if "barcode" in frappe.form_dict:
+		frappe.form_dict["barcode"] = "***"
+
+	error_text = error_traceback = None
 	try:
-		# Parse pos_profile if it's a JSON string
-		if isinstance(pos_profile, str):
-			try:
-				pos_profile = json.loads(pos_profile)
-			except (json.JSONDecodeError, ValueError):
-				pass  # It's already a plain string
-
-		# Ensure pos_profile is a string (handle dict or string input)
-		if isinstance(pos_profile, dict):
-			pos_profile = pos_profile.get("name") or pos_profile.get("pos_profile")
-
-		if not pos_profile:
-			frappe.throw(_("POS Profile is required"))
-
-		# Search for item by barcode - also get UOM if barcode has specific UOM
-		barcode_data = frappe.db.get_value(
-			"Item Barcode", {"barcode": barcode}, ["parent", "uom"], as_dict=True
-		)
-
-		if barcode_data:
-			item_code = barcode_data.parent
-			barcode_uom = barcode_data.uom
-		else:
-			# Try searching in item code field directly
-			item_code = frappe.db.get_value("Item", {"name": barcode})
-			barcode_uom = None
-
-		if not item_code:
-			frappe.throw(_("Item with barcode {0} not found").format(barcode))
-
-		# Get POS Profile details
-		pos_profile_doc = frappe.get_cached_doc("POS Profile", pos_profile)
-
-		# Validate POS Profile has required fields
-		if not pos_profile_doc.warehouse:
-			frappe.throw(_("Warehouse not set in POS Profile {0}").format(pos_profile))
-		if not pos_profile_doc.selling_price_list:
-			frappe.throw(_("Selling Price List not set in POS Profile {0}").format(pos_profile))
-		if not pos_profile_doc.company:
-			frappe.throw(_("Company not set in POS Profile {0}").format(pos_profile))
-
-		# Get item doc
-		item_doc = frappe.get_cached_doc("Item", item_code)
-
-		# Check if item is allowed for sales
-		if not item_doc.is_sales_item:
-			frappe.throw(_("Item {0} is not allowed for sales").format(item_code))
-
-		# Prepare item dict for get_item_detail
-		item = {
-			"item_code": item_code,
-			"has_batch_no": item_doc.has_batch_no or 0,
-			"has_serial_no": item_doc.has_serial_no or 0,
-			"is_stock_item": item_doc.is_stock_item or 0,
-			"pos_profile": pos_profile,
-		}
-
-		# Include UOM from barcode if available
-		if barcode_uom:
-			item["uom"] = barcode_uom
-
-		# Get item details
-		item_details = get_item_detail(
-			item=json.dumps(item),
-			warehouse=pos_profile_doc.warehouse,
-			price_list=pos_profile_doc.selling_price_list,
-			company=pos_profile_doc.company,
-		)
-
-		return item_details
+		result = _find_by_barcode(barcode, pos_profile)
 	except Exception as e:
-		frappe.log_error(frappe.get_traceback(), "Search by Barcode Error")
-		frappe.throw(_("Error searching by barcode: {0}").format(str(e)))
+		# Only keep the texts here: raising inside the except would chain the original error
+		error_text = str(e)
+		error_traceback = frappe.get_traceback()
+
+	if error_text is not None:
+		if barcode:
+			error_text = error_text.replace(str(barcode), "***")
+			error_traceback = error_traceback.replace(str(barcode), "***")
+		frappe.clear_messages()
+		frappe.log_error(error_traceback, "Search by Barcode Error")
+		frappe.throw(_("Error searching by barcode: {0}").format(error_text))
+
+	if result is None:
+		frappe.throw(_("Not Found"))
+
+	return result
 
 
 @frappe.whitelist()
