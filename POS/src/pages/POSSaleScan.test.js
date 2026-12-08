@@ -99,4 +99,10 @@ describe("scanned items are never left behind", () => {
 		expect(stock).toBeLessThan(autoAdd)
 		expect(autoAdd).toBeLessThan(variants)
 	})
+
+	it("P5 scansPending also stops for a code that is still being scanned", () => {
+		const scansPending = body(read("./POSSale.vue"), "scansPending")
+		expect(scansPending).toContain("const unfinished = itemsSelectorRef.value?.scanUnfinished() === true;")
+		expect(scansPending).toContain("if (scanQueue.pending === 0 && !unfinished) return false;")
+	})
 })

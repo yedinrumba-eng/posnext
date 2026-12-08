@@ -62,7 +62,7 @@ beforeEach(async () => {
 	setActivePinia(createPinia()); store = useItemSearchStore(); await store.setPosProfile("P1", false)
 	cart = reactive([])
 	const scanQueue = { pending: 0, notices: [], enqueue: vi.fn(), touched: vi.fn(), clear: vi.fn(), dismiss: vi.fn() }
-	w = shallowMount(ItemsSelector, { props: { cartItems: cart, currency: "USD", scanQueue, onItemSelected: (item) => {
+	w = shallowMount(ItemsSelector, { props: { cartItems: cart, currency: "USD", scanQueue, canLookupStock: true, onItemSelected: (item) => {
 		if (refuse) return
 		const l = cart.find((x) => x.item_code === item.item_code); if (l) l.quantity++; else cart.push({ item_code: item.item_code, quantity: 1 })
 	} }, global: { mocks: { __: tr } } })

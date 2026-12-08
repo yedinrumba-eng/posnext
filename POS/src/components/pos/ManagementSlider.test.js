@@ -24,7 +24,7 @@ const titles = (wrapper) => wrapper.findAll("button").map((button) => button.att
 
 describe("ManagementSlider", () => {
 	it("no Dashboard or Reports button", () => {
-		const wrapper = mountSlider({ canEditSettings: true })
+		const wrapper = mountSlider({ canEditSettings: true, canLookupStock: true })
 		expect(titles(wrapper)).toEqual(["Promotions", "Products", "Invoice Management", "Settings"])
 		expect(wrapper.html()).not.toContain("Dashboard")
 		expect(wrapper.html()).not.toContain("Reports")
@@ -32,8 +32,13 @@ describe("ManagementSlider", () => {
 
 	it("gear hidden by default", () => {
 		const wrapper = mountSlider()
-		expect(wrapper.findAll("button")).toHaveLength(3)
+		expect(wrapper.findAll("button")).toHaveLength(2)
 		expect(titles(wrapper)).not.toContain("Settings")
+	})
+
+	it("Products only with canLookupStock", () => {
+		expect(titles(mountSlider())).not.toContain("Products")
+		expect(titles(mountSlider({ canLookupStock: true }))).toContain("Products")
 	})
 
 	it("gear emits settings", async () => {

@@ -19,25 +19,29 @@ function body(source, name) {
 describe("management menu", () => {
 	it("canOpenManagementItem", () => {
 		const table = [
-			["settings", false, false],
-			["settings", undefined, false],
-			["settings", true, true],
-			["promotions", false, true],
-			["invoices", false, true],
-			["products", false, true],
+			["settings", false, true, false],
+			["settings", undefined, true, false],
+			["settings", true, true, true],
+			["promotions", false, false, true],
+			["invoices", false, false, true],
+			["products", false, false, false],
+			["products", false, undefined, false],
+			["products", false, true, true],
 		]
-		for (const [item, canEdit, expected] of table) {
-			expect(canOpenManagementItem(item, canEdit), `${item} ${canEdit}`).toBe(expected)
+		for (const [item, canEdit, canLookup, expected] of table) {
+			expect(canOpenManagementItem(item, canEdit, canLookup), `${item} ${canEdit} ${canLookup}`).toBe(expected)
 		}
 	})
 
 	it("POSSale wiring", () => {
 		expect(posSale).toContain(':can-edit-settings="canEditSettings"')
+		expect(posSale.split(':can-lookup-stock="canLookupStock"')).toHaveLength(3)
+		expect(posSale).toContain('checkPermission("Warehouse", "read")')
 		expect(posSale).toContain('checkPermission("POS Settings", "write")')
 		expect(posSale).toContain("clearPermissionCache();")
 		expect(posSale).not.toContain('checkPermission("POS Profile"')
 		expect(body(posSale, "handleManagementMenuClick").trimStart()).toMatch(
-			/^if \(!canOpenManagementItem\(menuItem, canEditSettings\.value\)\) return;/,
+			/^if \(!canOpenManagementItem\(menuItem, canEditSettings\.value, canLookupStock\.value\)\) return;/,
 		)
 	})
 })
