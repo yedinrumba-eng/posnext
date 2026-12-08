@@ -631,8 +631,45 @@
 						}}</span>
 					</button>
 
+					<!-- App Orders (takes the place of Create Customer when the feature is on) -->
+					<button
+						v-if="appOrdersStore.enabled"
+						type="button"
+						@click="$emit('show-app-orders')"
+						class="relative flex flex-col items-center justify-center p-3 sm:p-4 bg-white border border-gray-200 rounded-lg hover:border-purple-300 hover:bg-purple-50 active:bg-purple-100 transition-colors shadow-sm hover:shadow touch-manipulation group"
+						:title="__('App orders')"
+					>
+						<div
+							class="w-9 h-9 sm:w-10 sm:h-10 bg-purple-50 rounded-full flex items-center justify-center mb-2 group-hover:bg-purple-100 transition-colors"
+						>
+							<svg
+								class="w-5 h-5 text-purple-600"
+								fill="none"
+								stroke="currentColor"
+								viewBox="0 0 24 24"
+							>
+								<path
+									stroke-linecap="round"
+									stroke-linejoin="round"
+									stroke-width="2"
+									d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z"
+								/>
+							</svg>
+						</div>
+						<span class="text-[11px] sm:text-xs font-semibold text-gray-700">{{
+							__("App orders")
+						}}</span>
+						<span
+							v-if="appOrdersStore.toChargeTotal > 0"
+							class="absolute top-1.5 end-1.5 min-w-[28px] h-7 px-2 flex items-center justify-center bg-purple-600 text-white text-base font-bold rounded-full"
+						>
+							{{ appOrdersStore.toChargeTotal }}
+						</span>
+					</button>
+
 					<!-- Create Customer -->
 					<button
+						v-else
 						type="button"
 						@click="$emit('create-customer', '')"
 						class="flex flex-col items-center justify-center p-3 sm:p-4 bg-white border border-gray-200 rounded-lg hover:border-green-300 hover:bg-green-50 active:bg-green-100 transition-colors shadow-sm hover:shadow touch-manipulation group"
@@ -1136,6 +1173,7 @@ import { usePOSCartStore } from "@/stores/posCart";
 import { usePOSSettingsStore } from "@/stores/posSettings";
 import { usePOSOffersStore } from "@/stores/posOffers";
 import { useCustomerSearchStore } from "@/stores/customerSearch";
+import { useAppOrdersStore } from "@/stores/appOrders";
 import { formatCurrency as formatCurrencyUtil } from "@/utils/currency";
 import { useFormatters } from "@/composables/useFormatters";
 import { isOffline } from "@/utils/offline";
@@ -1158,6 +1196,7 @@ const cartStore = usePOSCartStore(); // Pinia store for cart state management
 const settingsStore = usePOSSettingsStore(); // Pinia store for POS settings
 const offersStore = usePOSOffersStore(); // Pinia store for offers/promotions
 const customerSearchStore = useCustomerSearchStore(); // Pinia store for customer search
+const appOrdersStore = useAppOrdersStore(); // Pinia store for app orders
 const { formatQuantity } = useFormatters(); // Quantity formatting utilities
 
 function handleProceedToPayment() {
@@ -1243,6 +1282,7 @@ const emit = defineEmits([
 	"show-history", // () - Show invoice history
 	"show-return", // () - Open return invoice dialog
 	"close-shift", // () - Close current shift
+	"show-app-orders", // () - Open app orders dialog
 	// "create-sales-order", // () - Create Sales Order // Removed as per instruction
 ]);
 

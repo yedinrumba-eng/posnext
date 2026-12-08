@@ -407,6 +407,7 @@
 								@show-history="uiStore.showHistoryDialog = true"
 								@show-return="openReturnDialog"
 								@close-shift="handleCloseShift()"
+								@show-app-orders="uiStore.showAppOrdersDialog = true"
 							/>
 						</div>
 					</keep-alive>
