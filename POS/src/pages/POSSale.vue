@@ -203,6 +203,11 @@
 				</template>
 			</POSHeader>
 
+			<!-- Bands + content share one height cap: a band shrinks the cart list instead of pushing Checkout under the fixed footer (spec 073k) -->
+			<div
+				class="flex-1 min-h-0 flex flex-col"
+				style="max-height: calc(100vh - 60px - var(--header-height, 60px))"
+			>
 			<!-- Orders that did not reach the kitchen (spec 031b2) -->
 			<KitchenBand :rows="kitchenRows" :busy="kitchenBand.busy" @retry="handleKitchenRetry" @told="handleKitchenTold" />
 
@@ -224,8 +229,7 @@
 			<!-- Main Content: Responsive Layout -->
 			<div
 				v-if="shiftStore.hasOpenShift"
-				class="flex-1 flex overflow-hidden relative"
-				style="max-height: calc(100vh - 60px - var(--header-height, 60px))"
+				class="flex-1 min-h-0 flex overflow-hidden relative"
 			>
 				<!-- Icon-Only Management Slider - Always Visible -->
 				<ManagementSlider :can-edit-settings="canEditSettings" :can-lookup-stock="canLookupStock" @menu-clicked="handleManagementMenuClick" />
@@ -453,8 +457,7 @@
 			<!-- No Shift Placeholder -->
 			<div
 				v-else
-				class="flex-1 flex items-center justify-center bg-gray-50"
-				style="max-height: calc(100vh - 60px - var(--header-height, 60px))"
+				class="flex-1 min-h-0 flex items-center justify-center bg-gray-50"
 			>
 				<div class="text-center">
 					<div
@@ -489,6 +492,7 @@
 						{{ __("Open Shift") }}
 					</Button>
 				</div>
+			</div>
 			</div>
 
 			<!-- Payment Dialog -->
