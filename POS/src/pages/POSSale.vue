@@ -213,7 +213,7 @@
 
 			<!-- BODEGA app order loaded in the cart (spec 031a4) -->
 			<div v-if="cartStore.appOrder" class="bg-purple-50 border-b border-purple-200 px-4 py-2 text-sm text-purple-800 flex flex-wrap items-center gap-3">
-				<span class="font-medium">{{ __("App order #{0} · {1}", [cartStore.appOrder.short_code, __(fulfillmentText(cartStore.appOrder.fulfillment))]) }}</span>
+				<span class="font-medium">{{ __("App order {0} · {1}", [appOrderCode(cartStore.appOrder.short_code, cartStore.appOrder.customer_ref), __(fulfillmentText(cartStore.appOrder.fulfillment))]) }}</span>
 				<button
 					type="button"
 					class="underline"
@@ -1098,7 +1098,7 @@ import { usePOSUIStore } from "@/stores/posUI";
 import { logger } from "@/utils/logger";
 import { useKitchenBandStore } from "@/stores/kitchenBand";
 import { useAppOrdersStore } from "@/stores/appOrders";
-import { fulfillmentText } from "@/utils/appOrders";
+import { appOrderCode, fulfillmentText } from "@/utils/appOrders";
 import { createAppOrderCharger } from "@/utils/appOrderCharge";
 import { offlineKitchenRows, serverKitchenRows } from "@/utils/kitchenOrder";
 import { useCashierSwitch } from "@/composables/useCashierSwitch";

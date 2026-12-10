@@ -50,6 +50,15 @@ export function fulfillmentText(value) {
 	return "Unknown"
 }
 
+// Spec 078p: what the cashier reads; the server builds customer_ref, the POS only shows it
+export function appOrderCode(shortCode, customerRef) {
+	const code = shortCode === null || shortCode === undefined ? "" : String(shortCode)
+	if (typeof customerRef === "string" && customerRef.trim() !== "") {
+		return `#${code} · ${customerRef}`
+	}
+	return `#${code}`
+}
+
 export function paymentText(value) {
 	if (value === "cash") return "Pays cash"
 	if (value === "terminal") return "Pays by card"

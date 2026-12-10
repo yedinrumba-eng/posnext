@@ -59,7 +59,7 @@
 						>
 							<div class="flex-1 min-w-0">
 								<h4 class="text-sm font-semibold text-gray-900">
-									#{{ order.short_code }} · {{ __(fulfillmentText(order.fulfillment)) }} · {{ order.status }}
+									{{ appOrderCode(order.short_code, order.customer_ref) }} · {{ __(fulfillmentText(order.fulfillment)) }} · {{ order.status }}
 								</h4>
 								<p v-if="daysOld(order.service_day, today) > 0" class="text-xs text-red-600 mt-0.5">
 									{{ __("{0} days old", [daysOld(order.service_day, today)]) }}
@@ -100,7 +100,7 @@
 </template>
 
 <script setup>
-import { daysOld, fulfillmentText, paymentText, syncWarningText } from "@/utils/appOrders"
+import { appOrderCode, daysOld, fulfillmentText, paymentText, syncWarningText } from "@/utils/appOrders"
 import { formatCurrency as formatCurrencyUtil } from "@/utils/currency"
 import { Dialog } from "frappe-ui"
 import { computed, ref, watch } from "vue"

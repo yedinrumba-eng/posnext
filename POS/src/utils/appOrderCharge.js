@@ -94,6 +94,7 @@ export function createAppOrderCharger(deps, options = {}) {
 					deps.setAppOrder({
 						order_id: order.order_id,
 						short_code: order.short_code,
+			customer_ref: typeof order.customer_ref === "string" ? order.customer_ref : null,
 						fulfillment: order.fulfillment,
 						total_cents: order.total_cents,
 						tip_cents: order.tip_cents,
@@ -117,6 +118,7 @@ export function createAppOrderCharger(deps, options = {}) {
 			deps.setAppOrder({
 				order_id: order.order_id,
 				short_code: order.short_code,
+			customer_ref: typeof order.customer_ref === "string" ? order.customer_ref : null,
 				fulfillment: order.fulfillment,
 				total_cents: order.total_cents,
 				tip_cents: order.tip_cents,

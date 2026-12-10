@@ -1332,7 +1332,7 @@
 """{0}"" is not available in warehouse ""{1}"". Please select another warehouse.","""{0}"" no está disponible en el almacén ""{1}"". Seleccione otro almacén.",""
 "All draft invoices deleted","Todas las facturas en borrador eliminadas",""
 "Amount:","Monto:",""
-"App order #{0} · {1}","Pedido de la app #{0} · {1}",""
+"App order {0} · {1}","Pedido de la app {0} · {1}",""
 "App orders","Pedidos de la app",""
 "App tip {0}, not charged here","Propina de la app {0}, no se cobra aquí",""
 "App total {0}. Register total before tax {1}. Charge the register total.","Total de la app {0}. Total de la caja antes de impuestos {1}. Cobre el total de la caja.",""
