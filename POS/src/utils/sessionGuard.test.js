@@ -19,7 +19,7 @@ function reply(body, status = 200, headers = JSON_HEADERS) {
 
 function probeWith(response, extra = {}) {
 	const fetchImpl = vi.fn().mockResolvedValue(response)
-	return probeSession({ fetchImpl, hostname: "jaeldeli.korvexdev.cc", ...extra })
+	return probeSession({ fetchImpl, hostname: "pos.example.com", ...extra })
 }
 
 describe("probeSession (spec 073l)", () => {
@@ -65,6 +65,7 @@ describe("probeSession (spec 073l)", () => {
 		expect(vi.getTimerCount()).toBe(0)
 
 		expect(await probeWith(reply('{"exc_type":"ServerError"}', 500))).toBe("unknown")
+		expect(await probeWith(reply(FORBIDDEN_403, 500))).toBe("unknown")
 		expect(
 			await probeWith(reply("<html>Bad Gateway</html>", 502, { "Content-Type": "text/html" })),
 		).toBe("unknown")
@@ -80,7 +81,7 @@ describe("probeSession (spec 073l)", () => {
 
 	it("G6 sends a GET to the probe url with no-store, credentials and a signal", async () => {
 		const fetchImpl = vi.fn().mockResolvedValue(reply('{"message":"cajero@example.com"}'))
-		await probeSession({ fetchImpl, hostname: "jaeldeli.korvexdev.cc" })
+		await probeSession({ fetchImpl, hostname: "pos.example.com" })
 		expect(fetchImpl).toHaveBeenCalledTimes(1)
 		const [url, init] = fetchImpl.mock.calls[0]
 		expect(url).toBe(SESSION_PROBE_URL)
@@ -88,7 +89,7 @@ describe("probeSession (spec 073l)", () => {
 		expect(init.method).toBe("GET")
 		expect(init.cache).toBe("no-store")
 		expect(init.credentials).toBe("include")
-		expect(init.headers["X-Frappe-Site-Name"]).toBe("jaeldeli.korvexdev.cc")
+		expect(init.headers["X-Frappe-Site-Name"]).toBe("pos.example.com")
 		expect(init.signal).toBeInstanceOf(AbortSignal)
 	})
 })
@@ -150,6 +151,14 @@ describe("createSessionGuard (spec 073l)", () => {
 			}),
 		})
 		await guard.suspect("api")
+		expect(deps.onExpired).not.toHaveBeenCalled()
+	})
+
+	it("G12 a probe that throws resolves unknown", async () => {
+		const { guard, deps } = makeGuard({
+			probe: vi.fn().mockRejectedValue(new Error("probe blew up")),
+		})
+		expect(await guard.suspect("api")).toBe("unknown")
 		expect(deps.onExpired).not.toHaveBeenCalled()
 	})
 

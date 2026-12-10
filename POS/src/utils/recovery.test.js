@@ -2,10 +2,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import {
 	AUTO_RELOAD_KEY,
+	BUTTON_STYLE,
 	NOTICE_ID,
 	createRecovery,
 	hasUnsentWork,
 	isBlank,
+	noticeEndsOn,
 } from "./recovery"
 
 const NOW = 1_800_000_000_000
@@ -133,7 +135,12 @@ describe("recovery (spec 073l)", () => {
 
 	it("R5 a blank screen with nothing unsent reloads once and stores one mark", async () => {
 		const { recovery, deps, storage } = setup()
-		expect(await blankCheck(recovery)).toBe("reload")
+		const pending = recovery.checkBlank("vue")
+		await vi.advanceTimersByTimeAsync(2999)
+		expect(deps.readQueue).not.toHaveBeenCalled()
+		expect(deps.reload).not.toHaveBeenCalled()
+		await vi.advanceTimersByTimeAsync(1)
+		expect(await pending).toBe("reload")
 		expect(deps.reload).toHaveBeenCalledTimes(1)
 		expect(storage.setItem).toHaveBeenCalledTimes(1)
 		const [key, saved] = storage.setItem.mock.calls[0]
@@ -203,12 +210,71 @@ describe("recovery (spec 073l)", () => {
 		expect(document.getElementById("app").contains(notice)).toBe(false)
 		expect(notice.getAttribute("role")).toBe("alert")
 
+		for (const button of notice.querySelectorAll("button")) {
+			expect(button.getAttribute("style")).toBe(BUTTON_STYLE)
+		}
+		recovery.showNotice("session")
+		const sessionButtons = document.querySelectorAll(`#${NOTICE_ID} button`)
+		expect(sessionButtons).toHaveLength(1)
+		expect(sessionButtons[0].getAttribute("style")).toBe(BUTTON_STYLE)
+		recovery.showNotice("error")
+
 		buttonByText("Reload page").click()
 		expect(deps.reload).toHaveBeenCalledTimes(1)
 		expect(storage.setItem).not.toHaveBeenCalled()
 
 		buttonByText("Close").click()
 		expect(document.getElementById(NOTICE_ID)).toBeNull()
+	})
+
+	it("R12 a failing Sign in brings the session notice back", async () => {
+		const cart = () => [{ item_code: "A" }]
+		const rejecting = setup({
+			getCartItems: cart,
+			goToLogin: vi.fn().mockRejectedValue(new Error("nav failed")),
+		})
+		rejecting.recovery.showNotice("session")
+		buttonByText("Sign in").click()
+		await vi.advanceTimersByTimeAsync(0)
+		expect(rejecting.deps.goToLogin).toHaveBeenCalledTimes(1)
+		expect(document.querySelectorAll(`#${NOTICE_ID}`)).toHaveLength(1)
+		expect(document.getElementById(NOTICE_ID).dataset.kind).toBe("session")
+
+		document.body.innerHTML = '<div id="app"></div>'
+		const throwing = setup({
+			getCartItems: cart,
+			goToLogin: vi.fn(() => {
+				throw new Error("sync failure")
+			}),
+		})
+		throwing.recovery.showNotice("session")
+		buttonByText("Sign in").click()
+		await vi.advanceTimersByTimeAsync(0)
+		expect(throwing.deps.goToLogin).toHaveBeenCalledTimes(1)
+		expect(document.querySelectorAll(`#${NOTICE_ID}`)).toHaveLength(1)
+		expect(document.getElementById(NOTICE_ID).dataset.kind).toBe("session")
+	})
+
+	it("R13 before the app mounts only a boot failure is judged", async () => {
+		const { recovery, deps } = setup({ isMounted: () => false })
+		const waiting = recovery.checkBlank("rejection")
+		expect(await waiting).toBe("waiting")
+		await vi.advanceTimersByTimeAsync(3000)
+		expect(deps.reload).not.toHaveBeenCalled()
+		expect(deps.readQueue).not.toHaveBeenCalled()
+		expect(document.getElementById(NOTICE_ID)).toBeNull()
+
+		expect(await blankCheck(recovery, "boot")).toBe("reload")
+		expect(deps.reload).toHaveBeenCalledTimes(1)
+	})
+
+	it("R14 the notice ends only on Login or POSSale reached without failure", () => {
+		expect(noticeEndsOn({ name: "Login" }, undefined)).toBe(true)
+		expect(noticeEndsOn({ name: "POSSale" }, null)).toBe(true)
+		expect(noticeEndsOn({ name: "Login" }, new Error("aborted"))).toBe(false)
+		expect(noticeEndsOn({ name: "POSSale" }, { type: 4 })).toBe(false)
+		expect(noticeEndsOn({ name: "Other" }, undefined)).toBe(false)
+		expect(noticeEndsOn(undefined, undefined)).toBe(false)
 	})
 
 	it("R10 two checks in a row evaluate the screen once", async () => {

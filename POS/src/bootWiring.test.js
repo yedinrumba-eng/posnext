@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs"
 import { dirname, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { BUTTON_STYLE } from "./utils/recovery"
 
 const here = dirname(fileURLToPath(import.meta.url))
 const mainJs = readFileSync(resolve(here, "main.js"), "utf8")
@@ -40,6 +41,10 @@ describe("boot wiring (spec 073l)", () => {
 			"onAuthError",
 			'sessionGuard.suspect("csrf-timer")',
 			"initializeApp().catch(",
+			"userResource.fetch().catch(",
+			"router.afterEach(",
+			"noticeEndsOn(",
+			"isMounted",
 		]) {
 			expect(mainJs, piece).toContain(piece)
 		}
@@ -63,6 +68,7 @@ describe("boot wiring (spec 073l)", () => {
 		const button = notice.querySelector("button")
 		expect(button).not.toBeNull()
 		expect(button.textContent).toBe("Reload page / Recargar la página")
+		expect(button.getAttribute("style")).toBe(BUTTON_STYLE)
 	})
 
 	it("W3 the boot script stays quiet when #app already has content", () => {
