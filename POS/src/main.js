@@ -9,7 +9,7 @@
  * 5. Register router and mount app
  */
 
-import { createPinia } from "pinia"
+import { createPinia, getActivePinia } from "pinia"
 import { createApp } from "vue"
 
 import App from "./App.vue"
@@ -24,6 +24,9 @@ import {
 } from "./utils/csrf"
 import { logger } from "./utils/logger"
 import { offlineWorker } from "./utils/offline/workerClient"
+import { QUEUE_READ_TIMEOUT_MS, withTimeout } from "./utils/pinRegister"
+import { createRecovery } from "./utils/recovery"
+import { createSessionGuard, probeSession } from "./utils/sessionGuard"
 import translationPlugin from "./utils/translation"
 
 import {
@@ -44,6 +47,46 @@ import {
 import "./index.css"
 
 const log = logger.create("Main")
+
+// =============================================================================
+// Session and blank-screen recovery (spec 073l)
+// =============================================================================
+
+const recovery = createRecovery({
+	doc: document,
+	isLoginRoute: () => router.currentRoute.value.name === "Login",
+	goToLogin: async () => {
+		userResource.reset()
+		session.user = null
+		await router.replace({ name: "Login" })
+	},
+	getCartItems: () => getActivePinia()?.state.value.posCart?.invoiceItems,
+	readQueue: async () => {
+		// db.js opens IndexedDB when imported, so it is only loaded when needed
+		const { db } = await import("./utils/offline/db")
+		return withTimeout(
+			db.invoice_queue.filter((inv) => !inv.synced).toArray(),
+			QUEUE_READ_TIMEOUT_MS,
+		)
+	},
+	reload: () => window.location.reload(),
+	getStorage: () => window.sessionStorage,
+	isOnline: () => navigator.onLine !== false,
+	t: (msg) => (typeof window.__ === "function" ? window.__(msg) : msg),
+})
+
+const sessionGuard = createSessionGuard({
+	probe: () => probeSession(),
+	isLoggedIn: () => session.isLoggedIn,
+	onExpired: () => recovery.sessionExpired(),
+})
+
+window.addEventListener("unhandledrejection", () => {
+	recovery.checkBlank("rejection")
+})
+window.addEventListener("vite:preloadError", () => {
+	recovery.checkBlank("preload")
+})
 
 // =============================================================================
 // PWA Service Worker Registration
@@ -104,6 +147,10 @@ async function syncCSRFTokenToWorker() {
 
 async function initializeApp() {
 	const app = createApp(App)
+	app.config.errorHandler = (err) => {
+		console.error(err)
+		recovery.checkBlank("vue")
+	}
 	const pinia = createPinia()
 
 	// Keep worker in sync when CSRF token refreshes
@@ -114,7 +161,11 @@ async function initializeApp() {
 	})
 
 	// Enable automatic CSRF token refresh on 401/403 errors
-	const csrfAwareFrappeRequest = createCSRFAwareRequest(frappeRequest)
+	const csrfAwareFrappeRequest = createCSRFAwareRequest(frappeRequest, {
+		onAuthError: () => {
+			sessionGuard.suspect("api")
+		},
+	})
 	setConfig("resourceFetcher", csrfAwareFrappeRequest)
 
 	// Register plugins
@@ -190,8 +241,21 @@ async function initializeApp() {
 	// -------------------------------------------------------------------------
 
 	log.debug("Registering router, auth state:", session.isLoggedIn)
+	router.onError(() => {
+		recovery.checkBlank("router")
+	})
 	app.use(router)
 	app.mount("#app")
+
+	router.isReady().then(
+		() => recovery.checkBlank("mounted"),
+		() => recovery.checkBlank("router"),
+	)
+	document.addEventListener("visibilitychange", () => {
+		if (document.visibilityState === "visible") {
+			sessionGuard.suspect("visible")
+		}
+	})
 
 	// -------------------------------------------------------------------------
 	// Scheduled CSRF Token Refresh (every 30 minutes)
@@ -200,11 +264,14 @@ async function initializeApp() {
 	setInterval(
 		async () => {
 			log.debug("Scheduled CSRF token refresh")
-			await ensureCSRFToken({ forceRefresh: true, silent: true })
+			const refreshed = await ensureCSRFToken({ forceRefresh: true, silent: true })
+			if (refreshed === false) sessionGuard.suspect("csrf-timer")
 			await syncCSRFTokenToWorker()
 		},
 		30 * 60 * 1000,
 	)
 }
 
-initializeApp()
+initializeApp().catch(() => {
+	recovery.checkBlank("boot")
+})

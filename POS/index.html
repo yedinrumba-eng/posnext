@@ -17,6 +17,26 @@
 
 <body>
   <div id="app"></div>
+  <script>
+    (function () {
+      setTimeout(function () {
+        var app = document.getElementById("app");
+        if (!app || app.firstChild) return;
+        var box = document.createElement("div");
+        box.id = "pos-boot-notice";
+        box.setAttribute("style", "padding:24px;margin:24px auto;max-width:480px;font:16px/1.4 system-ui,sans-serif;color:#7c2d12;background:#fff7ed;border:2px solid #ea580c;border-radius:8px;text-align:center");
+        var text = document.createElement("p");
+        text.textContent = "The POS did not load. / El POS no cargó.";
+        var button = document.createElement("button");
+        button.type = "button";
+        button.textContent = "Reload page / Recargar la página";
+        button.onclick = function () { location.reload(); };
+        box.appendChild(text);
+        box.appendChild(button);
+        app.appendChild(box);
+      }, 20000);
+    })();
+  </script>
   <script type="module" src="/src/main.js"></script>
 </body>
 

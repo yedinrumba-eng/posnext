@@ -216,7 +216,7 @@ export function isCSRFApiError(error) {
 
 export function createCSRFAwareRequest(
 	originalRequest,
-	{ silent = false } = {},
+	{ silent = false, onAuthError } = {},
 ) {
 	return async function csrfAwareRequest(...args) {
 		try {
@@ -241,6 +241,16 @@ export function createCSRFAwareRequest(
 					console.warn(
 						"CSRF token refresh failed; request will reject with original error",
 					)
+				}
+			}
+
+			// Spec 073l: a 401/403 may mean the server session died; let the caller check it
+			const status = error?.response?.status
+			if (typeof onAuthError === "function" && (status === 401 || status === 403)) {
+				try {
+					onAuthError(error)
+				} catch {
+					// ignored on purpose: the original error is what the caller must see
 				}
 			}
 
