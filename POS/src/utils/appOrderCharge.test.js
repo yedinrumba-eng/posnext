@@ -205,6 +205,7 @@ describe("createAppOrderCharger", () => {
 		expect(names(log, "setAppOrder")[0][1]).toEqual({
 			order_id: "o1",
 			short_code: "A1",
+			customer_ref: null,
 			fulfillment: "pickup",
 			total_cents: 1000,
 			tip_cents: 0,
@@ -238,6 +239,38 @@ describe("createAppOrderCharger", () => {
 		const text = setup({ loadOrder: async () => ({ ...ORDER, lines_rev: "2" }) })
 		expect(await text.charger.charge("o1")).toBe("charged")
 		expect(names(text.log, "setAppOrder")[0][1].lines_rev).toBeNull()
+	})
+
+	it("078p: setAppOrder carries customer_ref", async () => {
+		const charged = setup({
+			loadOrder: async () => ({ ...ORDER, customer_ref: "XX-0101-001" }),
+		})
+		expect(await charged.charger.charge("o1")).toBe("charged")
+		expect(names(charged.log, "setAppOrder")[0][1].customer_ref).toBe("XX-0101-001")
+
+		const feeOnly = setup({
+			loadOrder: async () => ({
+				...ORDER,
+				fulfillment: "delivery",
+				delivery_cents: 300,
+				customer_ref: "XX-0101-003",
+				lines: [{ line_no: 1, product_id: "bacon-egg-cheese", qty: 1 }],
+			}),
+			resolveItem: async (code) =>
+				code === "DELIVERY" ? { item_code: code } : null,
+		})
+		expect(await feeOnly.charger.charge("o1")).toBe("fee_only")
+		expect(names(feeOnly.log, "setAppOrder")[0][1].customer_ref).toBe("XX-0101-003")
+
+		const missing = setup()
+		expect(await missing.charger.charge("o1")).toBe("charged")
+		expect(names(missing.log, "setAppOrder")[0][1].customer_ref).toBeNull()
+
+		const number = setup({
+			loadOrder: async () => ({ ...ORDER, customer_ref: 12 }),
+		})
+		expect(await number.charger.charge("o1")).toBe("charged")
+		expect(names(number.log, "setAppOrder")[0][1].customer_ref).toBeNull()
 	})
 
 	// Spec 031a4b.

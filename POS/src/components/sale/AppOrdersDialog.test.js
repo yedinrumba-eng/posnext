@@ -244,3 +244,18 @@ describe("round 3 wiring (031a4b)", () => {
 		expect(handler).toContain("The app order took too long to load. Try again.")
 	})
 })
+
+// Spec 078p. Static checks of the band, the rows and es.csv.
+describe("customer ref wiring (078p)", () => {
+	it("078p: band, rows and es.csv use the customer ref", () => {
+		const es = read("../../../../pos_next/translations/es.csv")
+		expect(page).toContain(
+			'{{ __("App order {0} · {1}", [appOrderCode(cartStore.appOrder.short_code, cartStore.appOrder.customer_ref), __(fulfillmentText(cartStore.appOrder.fulfillment))]) }}',
+		)
+		expect(page).toContain('import { appOrderCode, fulfillmentText } from "@/utils/appOrders";')
+		expect(page).not.toContain("App order #{0}")
+		expect(dialog).toContain("appOrderCode(order.short_code, order.customer_ref)")
+		expect(es).toContain('"App order {0} · {1}","Pedido de la app {0} · {1}",""')
+		expect(es).not.toContain('"App order #{0} · {1}"')
+	})
+})
