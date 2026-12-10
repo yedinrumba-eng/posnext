@@ -29,6 +29,7 @@
         text.textContent = "The POS did not load. / El POS no cargó.";
         var button = document.createElement("button");
         button.type = "button";
+        button.setAttribute("style", "min-height:44px;padding:8px 16px;border:2px solid #9a3412;border-radius:6px;background:#ea580c;color:#ffffff;font:600 16px/1.2 system-ui,sans-serif;cursor:pointer");
         button.textContent = "Reload page / Recargar la página";
         button.onclick = function () { location.reload(); };
         box.appendChild(text);

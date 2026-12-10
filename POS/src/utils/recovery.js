@@ -12,6 +12,14 @@ const CONTROLS = "button, input, select, textarea, img, svg, canvas, video, ifra
 const NOTICE_STYLE =
 	"position:fixed;top:0;left:0;right:0;z-index:2147483647;display:flex;gap:12px;align-items:center;padding:12px 16px;background:#fff7ed;color:#7c2d12;border-bottom:2px solid #ea580c;font:16px/1.4 system-ui,sans-serif"
 
+export const BUTTON_STYLE =
+	"min-height:44px;padding:8px 16px;border:2px solid #9a3412;border-radius:6px;background:#ea580c;color:#ffffff;font:600 16px/1.2 system-ui,sans-serif;cursor:pointer"
+
+// true when a finished navigation means the recovery notice is no longer needed
+export function noticeEndsOn(to, failure) {
+	return !failure && (to?.name === "Login" || to?.name === "POSSale")
+}
+
 export function isBlank(el) {
 	if (el === null || el === undefined) return true
 	return el.textContent.trim() === "" && el.querySelector(CONTROLS) === null
@@ -44,6 +52,7 @@ export function createRecovery({
 	getStorage,
 	isOnline,
 	t,
+	isMounted = () => true,
 	now = Date.now,
 	blankDelayMs = BLANK_DELAY_MS,
 }) {
@@ -60,6 +69,7 @@ export function createRecovery({
 		const button = doc.createElement("button")
 		button.type = "button"
 		button.textContent = t(label)
+		button.setAttribute("style", BUTTON_STYLE)
 		button.addEventListener("click", onClick)
 		box.appendChild(button)
 	}
@@ -83,9 +93,11 @@ export function createRecovery({
 				removeNotice()
 				try {
 					const result = goToLogin()
-					if (result && typeof result.catch === "function") result.catch(() => {})
+					if (result && typeof result.catch === "function") {
+						result.catch(() => showNotice("session"))
+					}
 				} catch {
-					// ignored on purpose: nothing else to do from a button
+					showNotice("session")
 				}
 			})
 		} else {
@@ -159,7 +171,10 @@ export function createRecovery({
 		}
 	}
 
-	function checkBlank(_reason) {
+	function checkBlank(reason) {
+		// before mount an empty #app is not a failure: a dying boot arrives as "boot" and a
+		// hanging one is caught by the 20 s notice of index.html
+		if (reason !== "boot" && isMounted() !== true) return Promise.resolve("waiting")
 		if (pendingCheck) return pendingCheck
 		pendingCheck = evaluateBlank().finally(() => {
 			pendingCheck = null

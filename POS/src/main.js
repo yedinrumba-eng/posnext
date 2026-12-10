@@ -25,7 +25,7 @@ import {
 import { logger } from "./utils/logger"
 import { offlineWorker } from "./utils/offline/workerClient"
 import { QUEUE_READ_TIMEOUT_MS, withTimeout } from "./utils/pinRegister"
-import { createRecovery } from "./utils/recovery"
+import { createRecovery, noticeEndsOn } from "./utils/recovery"
 import { createSessionGuard, probeSession } from "./utils/sessionGuard"
 import translationPlugin from "./utils/translation"
 
@@ -52,6 +52,8 @@ const log = logger.create("Main")
 // Session and blank-screen recovery (spec 073l)
 // =============================================================================
 
+let appMounted = false
+
 const recovery = createRecovery({
 	doc: document,
 	isLoginRoute: () => router.currentRoute.value.name === "Login",
@@ -73,6 +75,7 @@ const recovery = createRecovery({
 	getStorage: () => window.sessionStorage,
 	isOnline: () => navigator.onLine !== false,
 	t: (msg) => (typeof window.__ === "function" ? window.__(msg) : msg),
+	isMounted: () => appMounted,
 })
 
 const sessionGuard = createSessionGuard({
@@ -209,7 +212,8 @@ async function initializeApp() {
 
 	const userPromise = (async () => {
 		try {
-			if (!userResource.loading) userResource.fetch()
+			// frappe-ui rethrows in resources.js:173 and `await userResource.promise` already handles it
+			if (!userResource.loading) userResource.fetch().catch(() => {})
 			await userResource.promise
 			return sessionUser()
 		} catch (error) {
@@ -244,8 +248,12 @@ async function initializeApp() {
 	router.onError(() => {
 		recovery.checkBlank("router")
 	})
+	router.afterEach((to, _from, failure) => {
+		if (noticeEndsOn(to, failure)) recovery.removeNotice()
+	})
 	app.use(router)
 	app.mount("#app")
+	appMounted = true
 
 	router.isReady().then(
 		() => recovery.checkBlank("mounted"),
