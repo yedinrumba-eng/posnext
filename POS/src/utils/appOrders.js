@@ -17,11 +17,32 @@ export function appTotalMismatch(subtotal, discount, appTotalCents) {
 	)
 }
 
+// Which notice the payment dialog shows: null, "missing" (red) or "register" (yellow) (spec 082)
+export function appTotalNotice(subtotal, discount, appTotalCents, missing) {
+	if (!appTotalMismatch(subtotal, discount, appTotalCents)) return null
+	if (Array.isArray(missing) && missing.length > 0) return "missing"
+	return "register"
+}
+
+// True when the register price equals the app unit price in cents and is above 0 (D-082.5)
+export function registerPriceMatches(item, unitCents) {
+	if (!Number.isInteger(unitCents) || unitCents <= 0) return false
+	if (!item) return false
+	const price = Number(item.price_list_rate || item.rate)
+	if (!Number.isFinite(price)) return false
+	return Math.round(price * 100) === unitCents
+}
+
 // What goes into the cart: lines by line_no, then one delivery fee line with qty 1 (D-031a.10)
 export function cartPlan(lines, deliveryCents, deliveryFeeItem) {
 	const entries = [...(lines || [])]
 		.sort((a, b) => a.line_no - b.line_no)
-		.map((line) => ({ code: line.product_id, qty: line.qty, kind: "line" }))
+		.map((line) => ({
+			code: line.product_id,
+			qty: line.qty,
+			unitCents: line.unit_cents,
+			kind: "line",
+		}))
 	const hasFee = deliveryCents > 0
 	if (hasFee && deliveryFeeItem) {
 		entries.push({ code: deliveryFeeItem, qty: 1, kind: "fee" })
@@ -57,6 +78,17 @@ export function appOrderCode(shortCode, customerRef) {
 		return `#${code} · ${customerRef}`
 	}
 	return `#${code}`
+}
+
+// Words for the app order status; the caller translates them (spec 082)
+export function appStatusText(value) {
+	if (value === "new") return "New"
+	if (value === "received") return "Received"
+	if (value === "preparing") return "Preparing"
+	if (value === "ready") return "Ready"
+	if (value === "out_for_delivery") return "Out for delivery"
+	if (value === "completed") return "Done in the app, not charged here yet"
+	return "Unknown"
 }
 
 export function paymentText(value) {

@@ -514,6 +514,7 @@
 			:target-doctype="cartStore.targetDoctype"
 			:kitchen-item-groups="kitchenBand.kitchenItemGroups"
 			:app-order="cartStore.appOrder"
+			:app-order-missing="appOrders.missing"
 			:driver-card-mode="appOrders.driverCardMode"
 			@payment-completed="handlePaymentCompleted"
 			@update-additional-discount="handleAdditionalDiscountUpdate"
@@ -1099,6 +1100,7 @@ import { logger } from "@/utils/logger";
 import { useKitchenBandStore } from "@/stores/kitchenBand";
 import { useAppOrdersStore } from "@/stores/appOrders";
 import { appOrderCode, fulfillmentText } from "@/utils/appOrders";
+import { registerPriceMatches } from "@/utils/appOrders";
 import { createAppOrderCharger } from "@/utils/appOrderCharge";
 import { offlineKitchenRows, serverKitchenRows } from "@/utils/kitchenOrder";
 import { useCashierSwitch } from "@/composables/useCashierSwitch";
@@ -1330,14 +1332,15 @@ const { busy: appOrderBusy, charge: chargeAppOrder } = createAppOrderCharger({
 	loadOrder: (id) => appOrders.loadOrder(id),
 	refresh: () => appOrders.refresh(),
 	deliveryFeeItem: () => appOrders.deliveryFeeItem,
-	resolveItem: async (code) => {
+	resolveItem: async (code, unitCents) => {
 		const item = await itemStore.searchByBarcode(code);
 		if (
 			!item ||
 			item.has_variants ||
 			item.has_serial_no ||
 			item.has_batch_no ||
-			needsWeightPrompt(posSettingsStore.kioskMode, item)
+			(needsWeightPrompt(posSettingsStore.kioskMode, item) &&
+				!registerPriceMatches(item, unitCents))
 		) {
 			return null;
 		}

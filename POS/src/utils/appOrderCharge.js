@@ -14,9 +14,9 @@ export function createAppOrderCharger(deps, options = {}) {
 			? options.timeoutMs
 			: CHARGE_TIMEOUT_MS
 
-	async function resolve(code) {
+	async function resolve(code, unitCents) {
 		try {
-			return await deps.resolveItem(code)
+			return await deps.resolveItem(code, unitCents)
 		} catch (error) {
 			return null
 		}
@@ -56,7 +56,7 @@ export function createAppOrderCharger(deps, options = {}) {
 			const missing = []
 			const resolved = []
 			for (const entry of plan.entries) {
-				const item = await within(resolve(entry.code))
+				const item = await within(resolve(entry.code, entry.unitCents))
 				if (item === TIMED_OUT) return "timeout"
 				if (item) resolved.push({ entry, item })
 				else missing.push(entry.code)

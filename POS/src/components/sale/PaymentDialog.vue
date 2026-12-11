@@ -284,7 +284,13 @@
 						<!-- App order notices (spec 031a4) -->
 						<div v-if="appOrder" class="flex flex-col gap-1 px-3 py-2">
 							<div
-								v-if="appTotalMismatch(subtotal, discountAmount, appOrder.total_cents)"
+								v-if="appNotice === 'missing'"
+								class="bg-red-50 border border-red-200 rounded-lg px-3 py-2 text-sm text-red-700 font-medium"
+							>
+								{{ __("Missing from the app order: {0}. App total {1}. Register total before tax {2}. Add what is missing before you charge. If you already added it, charge the register total.", [appOrderMissing.join(", "), formatCurrency(appOrder.total_cents / 100), formatCurrency(subtotal - discountAmount)]) }}
+							</div>
+							<div
+								v-else-if="appNotice === 'register'"
 								class="bg-yellow-50 border border-yellow-200 rounded-lg px-3 py-2 text-sm text-yellow-800"
 							>
 								{{ __("App total {0}. Register total before tax {1}. Charge the register total.", [formatCurrency(appOrder.total_cents / 100), formatCurrency(subtotal - discountAmount)]) }}
@@ -760,7 +766,7 @@ import { usePOSSettingsStore } from "@/stores/posSettings"
 import { usePOSCartStore } from "@/stores/posCart"
 import { snapExemption } from "@/utils/snapExemption"
 import { DEFAULT_ORDER_TYPE, hasKitchenLines } from "@/utils/kitchenOrder"
-import { appTotalMismatch, isShownMethod, pickDefaultMethod, visiblePaymentMethods } from "@/utils/appOrders"
+import { appTotalNotice, isShownMethod, pickDefaultMethod, visiblePaymentMethods } from "@/utils/appOrders"
 import { formatCurrency as formatCurrencyUtil, getCurrencySymbol } from "@/utils/currency"
 import { getPaymentIcon } from "@/utils/payment"
 import { offlineWorker } from "@/utils/offline/workerClient"
@@ -781,6 +787,10 @@ const props = defineProps({
 	appOrder: {
 		type: Object,
 		default: null,
+	},
+	appOrderMissing: {
+		type: Array,
+		default: () => [],
 	},
 	driverCardMode: {
 		type: String,
@@ -1254,6 +1264,18 @@ const availableWalletBalance = computed(() => {
 		.reduce((sum, p) => sum + (p.amount || 0), 0)
 	return Math.max(0, walletInfo.value.wallet_balance - totalWalletPayments)
 })
+
+// Which app order notice to show: null, "missing" or "register" (spec 082)
+const appNotice = computed(() =>
+	props.appOrder
+		? appTotalNotice(
+				props.subtotal,
+				props.discountAmount,
+				props.appOrder.total_cents,
+				props.appOrderMissing,
+			)
+		: null,
+)
 
 // Filter payment methods - hide wallet methods when loyalty is not enabled
 const filteredPaymentMethods = computed(() => {
