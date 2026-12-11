@@ -35,6 +35,8 @@ export const usePOSDraftsStore = defineStore("posDrafts", () => {
 		posProfile,
 		appliedOffers = [],
 		draftId = null,
+		appOrder = null,
+		appOrderMissing = [],
 	) {
 		if (invoiceItems.length === 0) {
 			showWarning(__("Cannot save an empty cart as draft"))
@@ -47,6 +49,8 @@ export const usePOSDraftsStore = defineStore("posDrafts", () => {
 				customer: customer,
 				items: invoiceItems,
 				applied_offers: appliedOffers, // Save applied offers
+				app_order: appOrder ?? null, // Always written, even null: updateDraft merges
+				app_order_missing: appOrderMissing,
 			}
 
 			let savedDraft
@@ -72,10 +76,24 @@ export const usePOSDraftsStore = defineStore("posDrafts", () => {
 		try {
 			showSuccess(__("Draft invoice loaded successfully"))
 
+			const link = draft.app_order
+			const validLink =
+				link &&
+				typeof link === "object" &&
+				!Array.isArray(link) &&
+				typeof link.order_id === "string" &&
+				link.order_id !== ""
+			const missing =
+				validLink && Array.isArray(draft.app_order_missing)
+					? draft.app_order_missing.filter((code) => typeof code === "string")
+					: []
+
 			return {
 				items: draft.items || [],
 				customer: draft.customer,
 				applied_offers: draft.applied_offers || [], // Restore applied offers
+				app_order: validLink ? link : null,
+				app_order_missing: missing,
 			}
 		} catch (error) {
 			console.error("Error loading draft:", error)

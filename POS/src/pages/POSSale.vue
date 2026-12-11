@@ -1305,6 +1305,14 @@ function handleUnlinkAppOrder() {
 	appOrders.missing = [];
 }
 
+// Opening App orders reads the list now (spec 082)
+watch(
+	() => uiStore.showAppOrdersDialog,
+	(open) => {
+		if (open) appOrders.refreshNow(offlineStore.isOffline);
+	}
+);
+
 // Emptying the cart drops the link to the app order
 watch(
 	() => cartStore.isEmpty,
@@ -2218,6 +2226,9 @@ async function handlePaymentCompleted(paymentData) {
 				// Reset cart hash after successful payment
 				previousCartHash = "";
 
+				// Refresh the app orders list now, without waiting for it (spec 082)
+				appOrders.refreshNow(offlineStore.isOffline);
+
 				// Delete draft after successful submission
 				if (draftIdToDelete) {
 					draftsStore.deleteDraft(draftIdToDelete);
@@ -2384,7 +2395,9 @@ async function handleSaveDraft() {
 		cartStore.customer,
 		cartStore.posProfile,
 		cartStore.appliedOffers,
-		cartStore.currentDraftId
+		cartStore.currentDraftId,
+		cartStore.appOrder,
+		appOrders.missing
 	);
 	if (savedDraft) {
 		cartStore.clearCart();
@@ -2403,7 +2416,9 @@ async function handleLoadDraft(draft) {
 				cartStore.customer,
 				cartStore.posProfile,
 				cartStore.appliedOffers,
-				cartStore.currentDraftId
+				cartStore.currentDraftId,
+				cartStore.appOrder,
+				appOrders.missing
 			);
 
 			if (!saved) {
@@ -2423,6 +2438,12 @@ async function handleLoadDraft(draft) {
 		cartStore.invoiceItems = draftData.items;
 		cartStore.setCustomer(draftData.customer);
 		cartStore.currentDraftId = draft.draft_id; // Set current draft ID
+
+		// Restore the app order link before offers, so an offers failure keeps it (spec 082)
+		if (draftData.app_order && !cartStore.isEmpty) {
+			cartStore.setAppOrder(draftData.app_order);
+			appOrders.missing = draftData.app_order_missing;
+		}
 
 		// Rebuild incremental cache to recalculate totals
 		cartStore.rebuildIncrementalCache();

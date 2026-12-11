@@ -83,16 +83,24 @@ export const useAppOrdersStore = defineStore("appOrders", () => {
 		}
 	}
 
+	// Read turns: an answer older than the last one shown is dropped (spec 082)
+	let asked = 0
+	let shown = 0
+
 	async function refresh() {
+		const turn = ++asked
 		try {
 			const result = await callGet(`${METHOD}get_app_orders`, {})
+			if (turn < shown) return
 			if (result?.enabled === false) {
+				shown = turn
 				clearState()
 				removeCache()
 			} else if (
 				Array.isArray(result?.to_charge) &&
 				Array.isArray(result?.cancelled_after_charge)
 			) {
+				shown = turn
 				toCharge.value = result.to_charge
 				cancelledAfterCharge.value = result.cancelled_after_charge
 				sync.value = result.sync ?? null
@@ -116,6 +124,16 @@ export const useAppOrdersStore = defineStore("appOrders", () => {
 			}
 		} catch (error) {
 			// keep the previous lists
+		}
+	}
+
+	// Read now, online and with the feature on only. Never throws
+	async function refreshNow(isOffline) {
+		try {
+			if (isOffline || !enabled.value) return
+			await refresh()
+		} catch (error) {
+			// best effort
 		}
 	}
 
@@ -159,6 +177,7 @@ export const useAppOrdersStore = defineStore("appOrders", () => {
 		loadSetup,
 		applyCachedSetup,
 		refresh,
+		refreshNow,
 		poll,
 		loadOrder,
 	}
