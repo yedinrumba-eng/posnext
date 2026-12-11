@@ -95,7 +95,7 @@ describe("PaymentDialog.vue app orders", () => {
 	it("filters the methods and shows the warnings", () => {
 		expect(payment).toContain("visiblePaymentMethods(")
 		expect(payment).toContain("props.driverCardMode")
-		expect(payment).toContain("appTotalMismatch(")
+		expect(payment).toContain("appTotalNotice(")
 		expect(payment).toContain("Charge the register total.")
 		expect(payment).toContain("It is not charged at the register.")
 	})
@@ -257,5 +257,59 @@ describe("customer ref wiring (078p)", () => {
 		expect(dialog).toContain("appOrderCode(order.short_code, order.customer_ref)")
 		expect(es).toContain('"App order {0} · {1}","Pedido de la app {0} · {1}",""')
 		expect(es).not.toContain('"App order #{0} · {1}"')
+	})
+})
+
+// Spec 082. Static checks of the list refresh, the draft link, the weight lines and the notices.
+describe("app orders at the register (082)", () => {
+	it("W1: a paid online sale refreshes the list without waiting for it", () => {
+		const handler = body(page, "handlePaymentCompleted")
+		const stock = handler.indexOf("await stockStore.refresh(")
+		expect(stock).toBeGreaterThan(-1)
+		const clear = handler.lastIndexOf("cartStore.clearCart()", stock)
+		expect(clear).toBeGreaterThan(-1)
+		const call = handler.indexOf("appOrders.refreshNow(offlineStore.isOffline);")
+		expect(call).toBeGreaterThan(clear)
+		expect(call).toBeLessThan(stock)
+		expect(handler).not.toContain("await appOrders.")
+	})
+	it("W2: opening App orders refreshes the list", () => {
+		const start = page.indexOf("() => uiStore.showAppOrdersDialog")
+		expect(start).toBeGreaterThan(-1)
+		expect(page.slice(start, start + 200)).toContain("appOrders.refreshNow(offlineStore.isOffline)")
+	})
+	it("W3: both draft saves carry the app order and what is missing", () => {
+		const calls = [...page.matchAll(/draftsStore\.saveDraftInvoice\(([\s\S]*?)\);/g)]
+		expect(calls).toHaveLength(2)
+		for (const match of calls) {
+			expect(match[1]).toMatch(/cartStore\.appOrder,\s*appOrders\.missing,?\s*$/)
+		}
+	})
+	it("W4: loading a draft restores the link before the offers are reapplied", () => {
+		const handler = body(page, "handleLoadDraft")
+		const swap = handler.indexOf("cartStore.invoiceItems = draftData.items")
+		const link = handler.indexOf("cartStore.setAppOrder(draftData.app_order)")
+		const reapply = handler.indexOf("await cartStore.reapplyOffer(")
+		expect(swap).toBeGreaterThan(-1)
+		expect(link).toBeGreaterThan(swap)
+		expect(reapply).toBeGreaterThan(link)
+		expect(handler).toContain("appOrders.missing = draftData.app_order_missing")
+		expect(handler).toContain("!cartStore.isEmpty")
+	})
+	it("W5: a red notice when something is missing, and the page passes the list", () => {
+		expect(payment).toContain("appNotice === 'missing'")
+		expect(payment).toContain("bg-red-50")
+		expect(payment).toContain("Missing from the app order: {0}.")
+		expect(payment).toContain("Add what is missing before you charge.")
+		expect(page).toContain(':app-order-missing="appOrders.missing"')
+	})
+	it("W6: a weight line enters when the register price matches the app price", () => {
+		const start = page.indexOf("resolveItem: async (code, unitCents)")
+		expect(start).toBeGreaterThan(-1)
+		const end = page.indexOf("addItem:", start)
+		expect(end).toBeGreaterThan(start)
+		const resolver = page.slice(start, end)
+		expect(resolver).toContain("registerPriceMatches(item, unitCents)")
+		expect(resolver).not.toContain("weightDialogOpen")
 	})
 })

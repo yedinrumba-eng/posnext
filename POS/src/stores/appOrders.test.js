@@ -237,4 +237,82 @@ describe("appOrders store", () => {
 		await store.refresh()
 		expect(store.unresolved).toBeNull()
 	})
+
+	// Spec 082. Two reads in flight: the answers can arrive in the reverse order.
+	function deferred() {
+		let resolve
+		let reject
+		const promise = new Promise((res, rej) => {
+			resolve = res
+			reject = rej
+		})
+		return { promise, resolve, reject }
+	}
+	const listOf = (orderId) => ({
+		...LIST_OK,
+		to_charge: [{ order_id: orderId, short_code: orderId.toUpperCase() }],
+	})
+
+	it("L1: an older answer that lands after a newer one is discarded", async () => {
+		const first = deferred()
+		const second = deferred()
+		impl.get.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise)
+		const store = useAppOrdersStore()
+		const one = store.refresh()
+		const two = store.refresh()
+		second.resolve(listOf("newer"))
+		await two
+		first.resolve(listOf("older"))
+		await one
+		expect(store.toCharge.map((order) => order.order_id)).toEqual(["newer"])
+	})
+
+	it("L2: an older enabled false does not wipe a newer list", async () => {
+		impl.get.mockResolvedValueOnce(SETUP_OK)
+		const store = useAppOrdersStore()
+		await store.loadSetup()
+		const first = deferred()
+		const second = deferred()
+		impl.get.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise)
+		const one = store.refresh()
+		const two = store.refresh()
+		second.resolve(listOf("newer"))
+		await two
+		first.resolve({ enabled: false })
+		await one
+		expect(store.enabled).toBe(true)
+		expect(store.toCharge.map((order) => order.order_id)).toEqual(["newer"])
+		expect(storage.has(KEY)).toBe(true)
+	})
+
+	it("L3: when the newer read fails the older answer is still shown", async () => {
+		const first = deferred()
+		const second = deferred()
+		impl.get.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise)
+		const store = useAppOrdersStore()
+		const one = store.refresh()
+		const two = store.refresh()
+		second.reject(new Error("boom"))
+		await two
+		first.resolve(listOf("older"))
+		await one
+		expect(store.toCharge.map((order) => order.order_id)).toEqual(["older"])
+	})
+
+	it("L4: refreshNow reads only online with the feature on, and never throws", async () => {
+		const store = useAppOrdersStore()
+		await store.refreshNow(false)
+		expect(calls).toEqual([])
+		impl.get.mockResolvedValueOnce(SETUP_OK)
+		await store.loadSetup()
+		calls.length = 0
+		await store.refreshNow(true)
+		expect(calls).toEqual([])
+		impl.get.mockResolvedValueOnce(LIST_OK)
+		await store.refreshNow(false)
+		expect(calls).toEqual([["GET", "get_app_orders"]])
+		expect(store.toCharge).toHaveLength(1)
+		impl.get.mockRejectedValueOnce(new Error("boom"))
+		await expect(store.refreshNow(false)).resolves.toBeUndefined()
+	})
 })

@@ -31,7 +31,7 @@ const mountRows = (toCharge) =>
 describe("AppOrdersDialog rows (078p)", () => {
 	it("D1: a pickup row with a ref shows it after the short code", () => {
 		const w = mountRows([row({ customer_ref: "XX-0101-002" })])
-		expect(w.find("h4").text()).toBe("#002 · XX-0101-002 · Pickup · ready")
+		expect(w.find("h4").text()).toBe("#002 · XX-0101-002 · Pickup · Ready")
 	})
 
 	it("D2: null, missing or empty ref looks like before", () => {
@@ -41,9 +41,9 @@ describe("AppOrdersDialog rows (078p)", () => {
 			row({ order_id: "o5", short_code: "005", fulfillment: "delivery", customer_ref: "" }),
 		])
 		expect(w.findAll("h4").map((h) => h.text())).toEqual([
-			"#003 · Delivery · ready",
-			"#004 · Delivery · ready",
-			"#005 · Delivery · ready",
+			"#003 · Delivery · Ready",
+			"#004 · Delivery · Ready",
+			"#005 · Delivery · Ready",
 		])
 	})
 
@@ -51,5 +51,17 @@ describe("AppOrdersDialog rows (078p)", () => {
 		const w = mountRows([row({ customer_ref: "<b>XX</b>" })])
 		expect(w.find("h4 b").exists()).toBe(false)
 		expect(w.find("h4").text()).toContain("<b>XX</b>")
+	})
+
+	// Spec 082: the cashier reads words, not the raw status
+	it("D4: completed and out_for_delivery come out as words", () => {
+		const w = mountRows([
+			row({ order_id: "o6", short_code: "006", status: "completed" }),
+			row({ order_id: "o7", short_code: "007", fulfillment: "delivery", status: "out_for_delivery" }),
+		])
+		expect(w.findAll("h4").map((h) => h.text())).toEqual([
+			"#006 · Pickup · Done in the app, not charged here yet",
+			"#007 · Delivery · Out for delivery",
+		])
 	})
 })

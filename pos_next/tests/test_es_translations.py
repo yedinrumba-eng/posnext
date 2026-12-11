@@ -57,6 +57,7 @@ INDIRECT = (
 	("POS/src/utils/appOrders.js", "fulfillmentText", 3),
 	("POS/src/utils/appOrders.js", "paymentText", 4),
 	("POS/src/utils/appOrders.js", "syncWarningText", 2),
+	("POS/src/utils/appOrders.js", "appStatusText", 7),
 )
 RETURN_RE = re.compile(r"""\breturn\s+(["'])((?:\\.|(?!\1).)*)\1""")
 CALLEE_RE = re.compile(r"__\(\s*([A-Za-z_$][\w$]*)\s*\(")

@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { CHARGE_TIMEOUT_MS, createAppOrderCharger } from "./appOrderCharge"
+import { registerPriceMatches } from "./appOrders"
+import { needsWeightPrompt } from "./weight"
 
 // Spec 031a4a. The charger with fake deps that note their calls in order.
 const ORDER = {
@@ -387,5 +389,51 @@ describe("createAppOrderCharger", () => {
 		expect(names(log, "setAppOrder")).toHaveLength(0)
 		expect(names(log, "setMissing")).toHaveLength(0)
 		expect(charger.busy.value).toBe(false)
+	})
+
+	// Spec 082. The unit price of the app travels to the resolver.
+	it("C17: resolveItem gets the code and the unit_cents of the line; the fee gets undefined", async () => {
+		const seen = []
+		const { charger } = setup({
+			loadOrder: async () => ({
+				...DELIVERY_ORDER,
+				lines: [{ line_no: 1, product_id: "BURGER", qty: 1, unit_cents: 750 }],
+			}),
+			resolveItem: async (code, unitCents) => {
+				seen.push([code, unitCents])
+				return { item_code: code }
+			},
+		})
+		expect(await charger.charge("o1")).toBe("charged")
+		expect(seen).toEqual([
+			["BURGER", 750],
+			["DELIVERY", undefined],
+		])
+	})
+
+	it("C18: of two weight lines only the one with the app price enters", async () => {
+		const items = {
+			"WEIGHT-A": { item_code: "WEIGHT-A", price_list_rate: 11.99, uom_must_be_whole_number: 0 },
+			"WEIGHT-B": { item_code: "WEIGHT-B", price_list_rate: 1.0, uom_must_be_whole_number: 0 },
+		}
+		// Same rule as the page: a weight item needs the prompt unless the price matches.
+		const { charger, log } = setup({
+			loadOrder: async () => ({
+				...ORDER,
+				lines: [
+					{ line_no: 1, product_id: "WEIGHT-A", qty: 2, unit_cents: 1199 },
+					{ line_no: 2, product_id: "WEIGHT-B", qty: 1, unit_cents: 599 },
+				],
+			}),
+			resolveItem: async (code, unitCents) => {
+				const item = items[code]
+				if (!item) return null
+				if (needsWeightPrompt(true, item) && !registerPriceMatches(item, unitCents)) return null
+				return item
+			},
+		})
+		expect(await charger.charge("o1")).toBe("charged")
+		expect(names(log, "addItem")).toEqual([["addItem", "WEIGHT-A", 2]])
+		expect(names(log, "setMissing").at(-1)).toEqual(["setMissing", ["WEIGHT-B"]])
 	})
 })

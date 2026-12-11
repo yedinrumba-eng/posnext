@@ -1,12 +1,15 @@
 import { describe, expect, it } from "vitest"
 import {
+	appStatusText,
 	appTotalMismatch,
+	appTotalNotice,
 	cartPlan,
 	daysOld,
 	fulfillmentText,
 	isShownMethod,
 	paymentText,
 	pickDefaultMethod,
+	registerPriceMatches,
 	syncWarningText,
 	visiblePaymentMethods,
 } from "./appOrders"
@@ -140,5 +143,51 @@ describe("pickDefaultMethod / isShownMethod", () => {
 		expect(isShownMethod(METHODS, { mode_of_payment: "Zelle" })).toBe(false)
 		expect(isShownMethod(METHODS, null)).toBe(false)
 		expect(isShownMethod(null, { mode_of_payment: "Cash" })).toBe(false)
+	})
+})
+
+// Spec 082. Weight lines, the payment notice and the status words.
+describe("spec 082 rules", () => {
+	it("P1: cartPlan lines carry unitCents as the server sent it; the fee line does not", () => {
+		const plan = cartPlan(
+			[
+				{ line_no: 1, product_id: "A", qty: 2, unit_cents: 1199 },
+				{ line_no: 2, product_id: "B", qty: 1 },
+			],
+			300,
+			"DELIVERY",
+		)
+		expect(plan.entries[0]).toEqual({ code: "A", qty: 2, kind: "line", unitCents: 1199 })
+		expect(plan.entries[1].unitCents).toBeUndefined()
+		expect(plan.entries[2]).toEqual({ code: "DELIVERY", qty: 1, kind: "fee" })
+		expect(plan.entries[2]).not.toHaveProperty("unitCents")
+	})
+	it("P2: registerPriceMatches is true only for a positive integer equal to the price in cents", () => {
+		expect(registerPriceMatches({ price_list_rate: 11.99 }, 1199)).toBe(true)
+		expect(registerPriceMatches({ price_list_rate: 4.35 }, 435)).toBe(true)
+		expect(registerPriceMatches({ rate: 11.99 }, 1199)).toBe(true)
+		expect(registerPriceMatches({ price_list_rate: 1 }, 1199)).toBe(false)
+		for (const bad of [0, null, undefined, "1199", 1199.5]) {
+			expect(registerPriceMatches({ price_list_rate: 11.99 }, bad)).toBe(false)
+		}
+		expect(registerPriceMatches({}, 1199)).toBe(false)
+		expect(registerPriceMatches({ price_list_rate: 0 }, 0)).toBe(false)
+		expect(registerPriceMatches(null, 1199)).toBe(false)
+		expect(registerPriceMatches(undefined, 1199)).toBe(false)
+	})
+	it("P3: appTotalNotice is missing, register or null", () => {
+		expect(appTotalNotice(13.23, 0, 2522, ["WEIGHT-A"])).toBe("missing")
+		expect(appTotalNotice(13.23, 0, 2522, [])).toBe("register")
+		expect(appTotalNotice(25.22, 0, 2522, ["WEIGHT-A"])).toBeNull()
+	})
+	it("P4: appStatusText gives words for the six states and Unknown for the rest", () => {
+		expect(appStatusText("new")).toBe("New")
+		expect(appStatusText("received")).toBe("Received")
+		expect(appStatusText("preparing")).toBe("Preparing")
+		expect(appStatusText("ready")).toBe("Ready")
+		expect(appStatusText("out_for_delivery")).toBe("Out for delivery")
+		expect(appStatusText("completed")).toBe("Done in the app, not charged here yet")
+		expect(appStatusText("x")).toBe("Unknown")
+		expect(appStatusText(null)).toBe("Unknown")
 	})
 })
