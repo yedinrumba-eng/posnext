@@ -436,4 +436,45 @@ describe("createAppOrderCharger", () => {
 		expect(names(log, "addItem")).toEqual([["addItem", "WEIGHT-A", 2]])
 		expect(names(log, "setMissing").at(-1)).toEqual(["setMissing", ["WEIGHT-B"]])
 	})
+
+	// Spec 083b. The choices of the app line become the signature of the cart line.
+	const CHOICE_ORDER = {
+		...DELIVERY_ORDER,
+		lines: [{ line_no: 1, product_id: "DISH-A", qty: 2, choices: { "meat-1": "beef" } }],
+	}
+
+	it("C19: with withChoices, addItem gets the dish with its signature and the fee does not go through it", async () => {
+		const seen = []
+		const { charger, log } = setup({
+			loadOrder: async () => CHOICE_ORDER,
+			withChoices: (item, choices) => {
+				seen.push([item.item_code, choices])
+				return { ...item, korvex_choices: JSON.stringify([{ group: "meat-1", choice: choices["meat-1"] }]) }
+			},
+			addItem: (item, qty) => {
+				log.push(["addItem", item.item_code, qty, item.korvex_choices])
+			},
+		})
+		expect(await charger.charge("o1")).toBe("charged")
+		expect(seen).toEqual([["DISH-A", { "meat-1": "beef" }]])
+		expect(names(log, "addItem")).toEqual([
+			["addItem", "DISH-A", 2, JSON.stringify([{ group: "meat-1", choice: "beef" }])],
+			["addItem", "DELIVERY", 1, undefined],
+		])
+	})
+
+	it("C20: without withChoices, addItem gets the same object that was resolved", async () => {
+		const resolved = { item_code: "DISH-A" }
+		const added = []
+		const { charger } = setup({
+			loadOrder: async () => CHOICE_ORDER,
+			resolveItem: async () => resolved,
+			addItem: (item) => {
+				added.push(item)
+			},
+		})
+		expect(await charger.charge("o1")).toBe("charged")
+		expect(added[0]).toBe(resolved)
+		expect(resolved).toEqual({ item_code: "DISH-A" })
+	})
 })

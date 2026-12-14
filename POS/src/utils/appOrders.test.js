@@ -190,4 +190,20 @@ describe("spec 082 rules", () => {
 		expect(appStatusText("x")).toBe("Unknown")
 		expect(appStatusText(null)).toBe("Unknown")
 	})
+
+	// Spec 083b. The choices of the app line travel with the plan entry.
+	it("P5: cartPlan lines carry choices as the server sent them; the fee line does not", () => {
+		const plan = cartPlan(
+			[
+				{ line_no: 1, product_id: "A", qty: 1, choices: { "meat-1": "beef" } },
+				{ line_no: 2, product_id: "B", qty: 1 },
+			],
+			300,
+			"DELIVERY",
+		)
+		expect(plan.entries[0].choices).toEqual({ "meat-1": "beef" })
+		expect(plan.entries[1].choices).toBeUndefined()
+		expect(plan.entries[2]).not.toHaveProperty("choices")
+		expect(plan.entries[2]).toEqual({ code: "DELIVERY", qty: 1, kind: "fee" })
+	})
 })
