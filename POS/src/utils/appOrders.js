@@ -41,6 +41,7 @@ export function cartPlan(lines, deliveryCents, deliveryFeeItem) {
 			code: line.product_id,
 			qty: line.qty,
 			unitCents: line.unit_cents,
+			choices: line.choices,
 			kind: "line",
 		}))
 	const hasFee = deliveryCents > 0

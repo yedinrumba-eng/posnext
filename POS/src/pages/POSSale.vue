@@ -386,7 +386,7 @@
 								:warehouses="profileWarehouses"
 								@update-quantity="cartStore.updateItemQuantity"
 								@remove-item="
-									(itemCode, uom) => cartStore.removeItem(itemCode, uom)
+									(itemCode, uom, key) => cartStore.removeItem(itemCode, uom, key)
 								"
 								@select-customer="handleCustomerSelected"
 								@create-customer="handleCreateCustomer"
@@ -406,6 +406,7 @@
 								"
 								@update-uom="cartStore.changeItemUOM"
 								@edit-item="handleEditItem"
+								@change-options="handleChangeOptions"
 								@view-shift="openShiftDialog(true)"
 								@show-drafts="uiStore.showDraftDialog = true"
 								@show-history="uiStore.showHistoryDialog = true"
@@ -637,6 +638,14 @@
 				:item="weightItem"
 				:currency="shiftStore.profileCurrency"
 				@confirm="handleWeightConfirmed"
+			/>
+
+			<!-- Dish options window (spec 083b) -->
+			<ItemOptionsDialog
+				v-model="optionsDialogOpen"
+				:item="optionsItem"
+				:groups="optionsGroups"
+				@confirm="handleOptionsConfirmed"
 			/>
 
 			<!-- Invoice History Dialog -->
@@ -1102,6 +1111,10 @@ import { useAppOrdersStore } from "@/stores/appOrders";
 import { appOrderCode, fulfillmentText } from "@/utils/appOrders";
 import { registerPriceMatches } from "@/utils/appOrders";
 import { createAppOrderCharger } from "@/utils/appOrderCharge";
+import { lineKey } from "@/utils/itemOptions";
+import { choiceFields } from "@/utils/itemOptions";
+import { useItemOptionsStore } from "@/stores/itemOptions";
+import ItemOptionsDialog from "@/components/sale/ItemOptionsDialog.vue";
 import { offlineKitchenRows, serverKitchenRows } from "@/utils/kitchenOrder";
 import { useCashierSwitch } from "@/composables/useCashierSwitch";
 import { useWidthObserver } from "@/composables/useWidthObserver";
@@ -1113,6 +1126,8 @@ const uiStore = usePOSUIStore();
 const offlineStore = usePOSSyncStore();
 const kitchenBand = useKitchenBandStore();
 const appOrders = useAppOrdersStore();
+const itemOptions = useItemOptionsStore();
+itemOptions.load(offlineStore.isOffline);
 const draftsStore = usePOSDraftsStore();
 const posSettingsStore = usePOSSettingsStore();
 const itemStore = useItemSearchStore();
@@ -1292,6 +1307,7 @@ async function tick() {
 	}
 	await kitchenBand.poll(cartStore.posOpeningShift, offlineStore.isOffline);
 	await appOrders.poll(offlineStore.isOffline);
+	await itemOptions.poll(offlineStore.isOffline);
 }
 
 // Local calendar day as YYYY-MM-DD (spec 031a4)
@@ -1346,6 +1362,7 @@ const { busy: appOrderBusy, charge: chargeAppOrder } = createAppOrderCharger({
 		}
 		return item;
 	},
+	withChoices: (item, choices) => itemOptions.withAppChoices(item, choices),
 	addItem: (item, qty) => cartStore.addItem(item, qty, true, shiftStore.currentProfile),
 	setAppOrder: (v) => cartStore.setAppOrder(v),
 	setMissing: (codes) => {
@@ -1917,6 +1934,12 @@ function handleShiftClosed() {
 const weightDialogOpen = ref(false);
 const weightItem = ref(null);
 
+// Dish options window (spec 083b): optionsTarget is null when adding, {item_code, uom, key} when correcting
+const optionsDialogOpen = ref(false);
+const optionsItem = ref(null);
+const optionsGroups = ref([]);
+const optionsTarget = ref(null);
+
 // Scanned codes wait here and enter the cart one at a time (spec 073g)
 const scanQueue = createScanQueue({
 	search: (code) => (offlineStore.isOffline ? null : itemStore.searchByBarcode(code)),
@@ -1931,7 +1954,8 @@ const scanQueue = createScanQueue({
 		weightDialogOpen.value ||
 		uiStore.showItemSelectionDialog ||
 		uiStore.showBatchSerialDialog ||
-		uiStore.showPaymentDialog,
+		uiStore.showPaymentDialog ||
+		optionsDialogOpen.value,
 });
 cartStore.$onAction(({ name }) => {
 	if (name === "clearCart") scanQueue.clear();
@@ -1955,6 +1979,39 @@ function handleWeightConfirmed(weight) {
 			__("Item: {0}", [weightItem.value.item_code])
 		);
 	}
+}
+
+function handleOptionsConfirmed(picks) {
+	const fields = choiceFields(optionsGroups.value, picks);
+	if (optionsTarget.value) {
+		const { item_code, uom, key } = optionsTarget.value;
+		cartStore.changeItemChoices(item_code, uom, key, fields);
+		return;
+	}
+	try {
+		cartStore.addItem(
+			{ ...optionsItem.value, ...fields },
+			1,
+			false,
+			shiftStore.currentProfile
+		);
+	} catch (error) {
+		uiStore.showError(
+			__("Insufficient Stock"),
+			error.message,
+			__("Item: {0}", [optionsItem.value.item_code])
+		);
+	}
+}
+
+// Tap on the choice under a cart line: the same window, from step 1 (D-083b.4)
+function handleChangeOptions(line) {
+	const groups = itemOptions.groupsFor(line?.item_code);
+	if (groups.length === 0 || cartStore.appOrder) return;
+	optionsItem.value = line;
+	optionsGroups.value = groups;
+	optionsTarget.value = { item_code: line.item_code, uom: line.uom, key: lineKey(line) };
+	optionsDialogOpen.value = true;
 }
 
 function handleItemSelected(item, autoAdd = false) {
@@ -1988,6 +2045,20 @@ function handleItemSelected(item, autoAdd = false) {
 			);
 			return;
 		}
+	}
+
+	// Dish options: ask first, nothing enters the cart until the last tap (spec 083b)
+	if (
+		itemOptions.groupsFor(item.item_code).length > 0 &&
+		!item.has_variants &&
+		!item.has_batch_no &&
+		!item.has_serial_no
+	) {
+		optionsItem.value = item;
+		optionsGroups.value = itemOptions.groupsFor(item.item_code);
+		optionsTarget.value = null;
+		optionsDialogOpen.value = true;
+		return;
 	}
 
 	// Auto-add mode
@@ -2038,7 +2109,12 @@ function handleItemSelected(item, autoAdd = false) {
 }
 
 async function handleEditItem(updatedItem) {
-	await cartStore.updateItemDetails(updatedItem.item_code, updatedItem);
+	await cartStore.updateItemDetails(
+		updatedItem.item_code,
+		updatedItem,
+		null,
+		lineKey(updatedItem)
+	);
 }
 
 function handleAdditionalDiscountUpdate(discountAmount) {

@@ -200,4 +200,18 @@ describe("ItemOptionsDialog", () => {
 		if (last) await last.trigger("click")
 		expect(w.emitted("confirm")).toEqual([[{ "meat-1": "beef", "meat-2": "chicken", side: "rice" }]])
 	})
+
+	it("G6: a tap within 250 ms of opening does not count", async () => {
+		const w = mountDialog({ modelValue: false })
+		await w.setProps({ modelValue: true })
+		expect(w.text()).toContain("Step 1 of 3")
+
+		vi.advanceTimersByTime(100)
+		await choiceButton(w, "Beef").trigger("click")
+		expect(w.text()).toContain("Step 1 of 3")
+		expect(w.emitted("confirm")).toBeUndefined()
+
+		await tap(w, "Beef")
+		expect(w.text()).toContain("Step 2 of 3")
+	})
 })

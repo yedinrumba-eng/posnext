@@ -68,7 +68,10 @@ export function createAppOrderCharger(deps, options = {}) {
 			for (const { entry, item } of resolved) {
 				if (entry.kind !== "line") continue
 				try {
-					deps.addItem(item, entry.qty)
+					deps.addItem(
+						deps.withChoices ? deps.withChoices(item, entry.choices) : item,
+						entry.qty,
+					)
 					added++
 				} catch (error) {
 					missing.push(entry.code)

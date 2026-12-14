@@ -214,6 +214,7 @@
 												<p class="text-xs text-gray-500 mt-0.5">
 													{{ item.item_code }}
 												</p>
+												<p v-if="item.korvex_choices_text" class="text-xs text-gray-700 mt-1">{{ item.korvex_choices_text }}</p>
 												<p v-if="item.already_returned > 0" class="text-xs text-amber-600 mt-1">
 													{{ __('⚠️ {0} already returned', [item.already_returned]) }}
 												</p>
@@ -282,6 +283,7 @@
 													<p class="text-xs text-gray-500 mt-1">
 														{{ item.item_code }}
 													</p>
+													<p v-if="item.korvex_choices_text" class="text-xs text-gray-700 mt-1">{{ item.korvex_choices_text }}</p>
 													<p v-if="item.already_returned > 0" class="text-xs text-amber-600 mt-1">
 														{{ __('⚠️ {0} already returned', [item.already_returned]) }}
 													</p>
