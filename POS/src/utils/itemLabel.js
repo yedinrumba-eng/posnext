@@ -14,7 +14,7 @@ function lookup(text, context) {
 const plain = (text) =>
 	text
 		.normalize("NFD")
-		.replace(/[̀-ͯ]/g, "")
+		.replace(/\p{M}/gu, "")
 		.toLowerCase()
 
 export function itemLabel(name) {
