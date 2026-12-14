@@ -12,7 +12,7 @@
 							<img
 								v-if="item.image"
 								:src="item.image"
-								:alt="item.item_name"
+								:alt="itemLabel(item.item_name)"
 								loading="lazy"
 								class="w-full h-full object-cover"
 							/>
@@ -21,7 +21,7 @@
 							</svg>
 						</div>
 						<div class="flex-1">
-							<h3 class="text-sm font-semibold text-gray-900">{{ item.item_name }}</h3>
+							<h3 class="text-sm font-semibold text-gray-900">{{ itemLabel(item.item_name) }}</h3>
 							<p class="text-xs text-gray-600">{{ item.item_code }}</p>
 						</div>
 						<!-- Show quantity for batch items only -->
@@ -205,6 +205,7 @@
 import { Button, Dialog, createResource } from "frappe-ui"
 import { computed, ref, watch } from "vue"
 import { useSerialNumberStore } from "@/stores/serialNumber"
+import { itemLabel } from "@/utils/itemLabel"
 
 const props = defineProps({
 	modelValue: Boolean,

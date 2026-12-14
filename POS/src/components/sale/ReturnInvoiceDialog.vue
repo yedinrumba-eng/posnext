@@ -209,12 +209,12 @@
 											<!-- Item Info -->
 											<div class="flex-1 min-w-0 text-start">
 												<h4 class="text-sm font-bold text-gray-900 truncate">
-													{{ item.item_name }}
+													{{ itemLabel(item.item_name) }}
 												</h4>
 												<p class="text-xs text-gray-500 mt-0.5">
 													{{ item.item_code }}
 												</p>
-												<p v-if="item.korvex_choices_text" class="text-xs text-gray-700 mt-1">{{ item.korvex_choices_text }}</p>
+												<p v-if="item.korvex_choices_text" class="text-xs text-gray-700 mt-1">{{ choicesLabel(item.korvex_choices_text) }}</p>
 												<p v-if="item.already_returned > 0" class="text-xs text-amber-600 mt-1">
 													{{ __('⚠️ {0} already returned', [item.already_returned]) }}
 												</p>
@@ -278,12 +278,12 @@
 												/>
 												<div class="flex-1 min-w-0 text-start">
 													<h4 class="text-sm font-semibold text-gray-900 leading-tight">
-														{{ item.item_name }}
+														{{ itemLabel(item.item_name) }}
 													</h4>
 													<p class="text-xs text-gray-500 mt-1">
 														{{ item.item_code }}
 													</p>
-													<p v-if="item.korvex_choices_text" class="text-xs text-gray-700 mt-1">{{ item.korvex_choices_text }}</p>
+													<p v-if="item.korvex_choices_text" class="text-xs text-gray-700 mt-1">{{ choicesLabel(item.korvex_choices_text) }}</p>
 													<p v-if="item.already_returned > 0" class="text-xs text-amber-600 mt-1">
 														{{ __('⚠️ {0} already returned', [item.already_returned]) }}
 													</p>
@@ -579,6 +579,7 @@ import { getPaymentIcon } from "@/utils/payment"
 import { formatCurrency as formatCurrencyUtil } from "@/utils/currency"
 import { parseDateOnly } from "@/utils/dateOnly"
 import { getInvoiceStatusColor } from "@/utils/invoice"
+import { choicesLabel, itemLabel } from "@/utils/itemLabel"
 import { Button, Dialog, Input, createResource } from "frappe-ui"
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from "vue"
 
@@ -837,6 +838,7 @@ const filteredReturnItems = computed(() => {
 	const searchTerm = itemSearchFilter.value.toLowerCase()
 	return returnItems.value.filter(item =>
 		item.item_name?.toLowerCase().includes(searchTerm) ||
+		itemLabel(item.item_name).toLowerCase().includes(searchTerm) ||
 		item.item_code?.toLowerCase().includes(searchTerm)
 	)
 })
@@ -953,7 +955,7 @@ function validateSelectedItems() {
 	if (!invalidItems.length) return true
 
 	invalidItems.forEach(normalizeItemQuantity)
-	const errorDetails = invalidItems.map(item => __('{0}: maximum {1}', [item.item_name || item.item_code, item.quantity])).join("\n")
+	const errorDetails = invalidItems.map(item => __('{0}: maximum {1}', [itemLabel(item.item_name) || item.item_code, item.quantity])).join("\n")
 	const errorMessage = __('Adjust return quantities before submitting.\n\n{0}', [errorDetails])
 	submitError.value = errorMessage
 	openErrorDialog(errorMessage)

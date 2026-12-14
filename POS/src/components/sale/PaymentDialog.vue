@@ -155,7 +155,7 @@
 							>
 								<div class="flex items-start justify-between gap-2">
 									<div class="flex-1 min-w-0 text-start">
-										<div class="font-medium text-sm text-gray-900 truncate">{{ item.item_name || item.item_code }}</div>
+										<div class="font-medium text-sm text-gray-900 truncate">{{ itemLabel(item.item_name) || item.item_code }}</div>
 										<div class="text-xs text-gray-500 mt-0.5">
 											{{ formatCurrency(item.rate || item.price_list_rate) }} × {{ item.qty || item.quantity }}
 										</div>
@@ -769,6 +769,7 @@ import { DEFAULT_ORDER_TYPE, hasKitchenLines } from "@/utils/kitchenOrder"
 import { appTotalNotice, isShownMethod, pickDefaultMethod, visiblePaymentMethods } from "@/utils/appOrders"
 import { formatCurrency as formatCurrencyUtil, getCurrencySymbol } from "@/utils/currency"
 import { getPaymentIcon } from "@/utils/payment"
+import { itemLabel } from "@/utils/itemLabel"
 import { offlineWorker } from "@/utils/offline/workerClient"
 import { logger } from "@/utils/logger"
 import { Dialog, createResource, call } from "frappe-ui"

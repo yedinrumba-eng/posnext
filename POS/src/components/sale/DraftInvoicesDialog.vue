@@ -77,7 +77,7 @@
 									:key="idx"
 									class="text-[10px] bg-gray-100 text-gray-700 px-1.5 py-0.5 rounded"
 								>
-									{{ item.item_name }} ({{ item.quantity || item.qty }})
+									{{ itemLabel(item.item_name) }} ({{ item.quantity || item.qty }})
 								</span>
 								<span
 									v-if="draft.items.length > 3"
@@ -161,6 +161,7 @@
 import { formatCurrency as formatCurrencyUtil } from "@/utils/currency"
 import { clearAllDrafts, deleteDraft, getAllDrafts } from "@/utils/draftManager"
 import { printInvoiceCustom } from "@/utils/printInvoice"
+import { itemLabel } from "@/utils/itemLabel"
 import { useToast } from "@/composables/useToast"
 import { usePOSShiftStore } from "@/stores/posShift"
 import { Button, Dialog } from "frappe-ui"

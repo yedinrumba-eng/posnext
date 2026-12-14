@@ -3,6 +3,7 @@ import { isOffline } from "@/utils/offline"
 import { offlineWorker } from "@/utils/offline/workerClient"
 import { performanceConfig } from "@/utils/performanceConfig"
 import { logger } from "@/utils/logger"
+import { labelMatches } from "@/utils/itemLabel"
 import { createResource } from "frappe-ui"
 import { defineStore } from "pinia"
 import { computed, ref } from "vue"
@@ -1146,6 +1147,19 @@ export const useItemSearchStore = defineStore("itemSearch", () => {
 				const searchLimit = performanceConfig.get("searchBatchSize") || 500
 				let shown = false
 
+				// Spec 084: dishes found by the name they have in the register language go first,
+				// as copies with the live stock, and never repeat what the list already has
+				const withLabels = (list) => {
+					const have = new Set(list.map((item) => item.item_code))
+					const added = labelMatches(allItems.value, term)
+						.filter((item) => !have.has(item.item_code))
+						.map((item) => {
+							const live = stockStore.server?.get(item.item_code)
+							return live ? { ...item, actual_qty: live.qty } : { ...item }
+						})
+					return added.length > 0 ? [...added, ...list] : list
+				}
+
 				try {
 					// CACHE-FIRST STRATEGY:
 					// 1. Search IndexedDB cache first (instant!)
@@ -1159,7 +1173,7 @@ export const useItemSearchStore = defineStore("itemSearch", () => {
 					if (cached && cached.length > 0) {
 						shown = true
 						// Show cached results immediately (instant!)
-						setSearchResults(cached)
+						setSearchResults(withLabels(cached))
 						searching.value = false
 						log.success(`Found ${cached.length} items in cache`)
 
@@ -1183,7 +1197,7 @@ export const useItemSearchStore = defineStore("itemSearch", () => {
 					if (serverResults.length > 0) {
 						shown = true
 						// Update with fresh server results
-						setSearchResults(serverResults)
+						setSearchResults(withLabels(serverResults))
 						log.success(`Found ${serverResults.length} items on server`)
 
 						// Cache server results for future searches
@@ -1195,7 +1209,7 @@ export const useItemSearchStore = defineStore("itemSearch", () => {
 						}
 					} else if (!cached || cached.length === 0) {
 						// No results from either cache or server
-						setSearchResults([])
+						setSearchResults(withLabels([]))
 						resolve([])
 					}
 				} catch (error) {
@@ -1207,13 +1221,13 @@ export const useItemSearchStore = defineStore("itemSearch", () => {
 						try {
 							const cached = await offlineWorker.searchCachedItems(term, searchLimit)
 							if (isStale()) return resolve([])
-							setSearchResults(cached || [])
+							setSearchResults(withLabels(cached || []))
 							resolve(cached || [])
 							log.info(`Fallback: found ${cached?.length || 0} items in cache`)
 						} catch (cacheError) {
 							log.error("Cache search also failed", cacheError)
 							if (isStale()) return resolve([])
-							setSearchResults([])
+							setSearchResults(withLabels([]))
 							resolve([])
 						}
 					}

@@ -108,7 +108,7 @@
 							<!-- Item Name & Amount Row -->
 							<div class="flex items-center justify-between gap-3 mb-2">
 								<div class="flex-1 min-w-0 text-center">
-									<div class="text-sm font-semibold text-gray-900">{{ item.item_name }}</div>
+									<div class="text-sm font-semibold text-gray-900">{{ itemLabel(item.item_name) }}</div>
 									<div class="text-xs text-gray-500">{{ item.item_code }}</div>
 								</div>
 							</div>
@@ -148,7 +148,7 @@
 							<tbody class="bg-white divide-y divide-gray-200">
 								<tr v-for="(item, idx) in invoiceData.items" :key="idx" class="hover:bg-gray-50">
 									<td class="px-4 py-3 text-center">
-										<div class="text-sm font-medium text-gray-900">{{ item.item_name }}</div>
+										<div class="text-sm font-medium text-gray-900">{{ itemLabel(item.item_name) }}</div>
 										<div class="text-xs text-gray-500">{{ item.item_code }}</div>
 									</td>
 									<td class="px-4 py-3 text-center text-sm text-gray-900">{{ item.quantity }}</td>
@@ -262,6 +262,7 @@
 import { useFormatters } from "@/composables/useFormatters"
 import { formatCurrency as formatCurrencyUtil } from "@/utils/currency"
 import { getInvoiceStatusColor } from "@/utils/invoice"
+import { itemLabel } from "@/utils/itemLabel"
 import { logger } from "@/utils/logger"
 import { Button, Dialog, call } from "frappe-ui"
 import { ref, watch, nextTick, computed } from "vue"

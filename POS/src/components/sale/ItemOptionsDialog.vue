@@ -1,11 +1,11 @@
 <template>
-	<Dialog v-model="isOpen" :options="{ title: item?.item_name || '', size: 'lg' }">
+	<Dialog v-model="isOpen" :options="{ title: itemLabel(item?.item_name) || '', size: 'lg' }">
 		<template #body-content>
 			<div v-if="group" class="py-2">
 				<div class="mb-1 flex items-baseline justify-between gap-2">
 					<h3 class="text-2xl font-bold text-gray-900">
-						{{ group.label }}
-						<span v-if="group.alt_label" class="ms-2 text-base font-normal text-gray-500">{{ group.alt_label }}</span>
+						{{ groupPair.main }}
+						<span v-if="groupPair.sub" class="ms-2 text-base font-normal text-gray-500">{{ groupPair.sub }}</span>
 					</h3>
 					<span class="flex-shrink-0 text-sm text-gray-500">{{ __("Step {0} of {1}", [step + 1, groups.length]) }}</span>
 				</div>
@@ -20,8 +20,8 @@
 						class="flex min-h-[72px] flex-col items-center justify-center rounded-lg border border-gray-300 bg-white px-2 text-xl font-medium text-gray-800 active:bg-gray-100"
 						@click="choose(choice)"
 					>
-						<span>{{ choice.label }}</span>
-						<span v-if="choice.alt_label && choice.alt_label !== choice.label" class="text-xs font-normal text-gray-500">{{ choice.alt_label }}</span>
+						<span>{{ labelPair(choice).main }}</span>
+						<span v-if="labelPair(choice).sub" class="text-xs font-normal text-gray-500">{{ labelPair(choice).sub }}</span>
 					</button>
 				</div>
 
@@ -35,6 +35,7 @@
 </template>
 
 <script setup>
+import { choicesLabel, itemLabel, labelPair } from "@/utils/itemLabel"
 import { choiceFields } from "@/utils/itemOptions"
 import { Button, Dialog } from "frappe-ui"
 import { computed, ref, watch } from "vue"
@@ -60,7 +61,8 @@ const isOpen = computed({
 })
 
 const group = computed(() => props.groups[step.value] || null)
-const pickedText = computed(() => choiceFields(props.groups, picks.value).korvex_choices_text || "")
+const groupPair = computed(() => labelPair(group.value))
+const pickedText = computed(() => choicesLabel(choiceFields(props.groups, picks.value).korvex_choices_text || ""))
 
 watch(
 	() => props.modelValue,

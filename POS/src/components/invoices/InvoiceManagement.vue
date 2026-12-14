@@ -445,7 +445,7 @@
 													:key="idx"
 													class="text-[10px] bg-purple-50 text-purple-700 px-1.5 py-0.5 rounded"
 												>
-													{{ item.item_name }} ({{ item.quantity || item.qty }})
+													{{ itemLabel(item.item_name) }} ({{ item.quantity || item.qty }})
 												</span>
 												<span v-if="draft.items.length > 3" class="text-[10px] text-gray-500 px-1.5 py-0.5">
 													{{ __('+{0} more', [draft.items.length - 3]) }}
@@ -545,6 +545,7 @@ import { useInvoiceFilters } from "@/composables/useInvoiceFilters"
 import { useInvoiceFiltersStore } from "@/stores/invoiceFilters"
 import { formatCurrency as formatCurrencyUtil } from "@/utils/currency"
 import { getInvoiceStatusColor } from "@/utils/invoice"
+import { itemLabel } from "@/utils/itemLabel"
 import { useFormatters } from "@/composables/useFormatters"
 import { useToast } from "@/composables/useToast"
 import { Button, call } from "frappe-ui"

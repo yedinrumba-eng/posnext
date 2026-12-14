@@ -2,6 +2,7 @@ import { useInvoice } from "@/composables/useInvoice"
 import { usePOSOffersStore } from "@/stores/posOffers"
 import { usePOSSettingsStore } from "@/stores/posSettings"
 import { parseError } from "@/utils/errorHandler"
+import { itemLabel } from "@/utils/itemLabel"
 import { findTwin, lineKey, matchesLine } from "@/utils/itemOptions"
 import {
 	checkStockAvailability,
@@ -1370,7 +1371,7 @@ export const usePOSCartStore = defineStore("posCart", () => {
 
 			recalculateItem(cartItem)
 			rebuildIncrementalCache()
-			showSuccess(__('{0} updated', [cartItem.item_name]))
+			showSuccess(__('{0} updated', [itemLabel(cartItem.item_name)]))
 			return true
 		} catch (error) {
 			console.error("Error updating item:", error)

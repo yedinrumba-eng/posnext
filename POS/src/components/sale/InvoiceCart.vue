@@ -714,7 +714,7 @@
 							<img
 								v-if="item.image"
 								:src="item.image"
-								:alt="item.item_name"
+								:alt="itemLabel(item.item_name)"
 								loading="lazy"
 								width="48"
 								height="48"
@@ -745,7 +745,7 @@
 									<h4
 										class="text-xs sm:text-sm font-extrabold text-gray-900 truncate leading-tight"
 									>
-										{{ item.item_name }}
+										{{ itemLabel(item.item_name) }}
 									</h4>
 									<!-- Free Item Badge -->
 									<span
@@ -793,7 +793,7 @@
 									type="button"
 									@click.stop="$emit('remove-item', item.item_code, item.uom, lineKey(item))"
 									class="text-gray-400 hover:text-red-600 active:text-red-700 transition-colors flex-shrink-0 p-0.5 -m-0.5 touch-manipulation active:scale-90"
-									:aria-label="__('Remove {0}', [item.item_name])"
+									:aria-label="__('Remove {0}', [itemLabel(item.item_name)])"
 									:title="__('Remove item')"
 								>
 									<svg
@@ -820,7 +820,7 @@
 								class="min-h-[32px] text-start text-xs text-blue-600 leading-tight mb-0.5 touch-manipulation"
 								:title="__('Tap to change')"
 							>
-								{{ item.korvex_choices_text }}
+								{{ choicesLabel(item.korvex_choices_text) }}
 							</button>
 
 							<!-- Single Row: Quantity Counter, UOM, Price & Total -->
@@ -1191,6 +1191,7 @@ import { isOffline } from "@/utils/offline";
 import { offlineWorker } from "@/utils/offline/workerClient";
 import { logger } from "@/utils/logger";
 import { lineKey } from "@/utils/itemOptions";
+import { choicesLabel, itemLabel } from "@/utils/itemLabel";
 import { shownUom } from "@/utils/uomChoice";
 import { FeatherIcon } from "frappe-ui";
 

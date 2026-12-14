@@ -140,7 +140,7 @@
 							:key="idx"
 							class="flex justify-between text-xs sm:text-sm gap-2"
 						>
-							<span class="truncate">{{ item.item_name || item.item_code }} × {{ item.quantity || item.qty }}</span>
+							<span class="truncate">{{ itemLabel(item.item_name) || item.item_code }} × {{ item.quantity || item.qty }}</span>
 							<span class="font-semibold flex-shrink-0">{{ formatCurrency(item.amount || 0) }}</span>
 						</div>
 					</div>
@@ -223,6 +223,7 @@
 
 <script setup>
 import { formatCurrency as formatCurrencyUtil } from "@/utils/currency"
+import { itemLabel } from "@/utils/itemLabel"
 import { Button, Dialog } from "frappe-ui"
 import { computed, ref, watch } from "vue"
 

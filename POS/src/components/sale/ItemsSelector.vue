@@ -30,7 +30,7 @@
 							: 'bg-white text-gray-700 border border-gray-200 hover:bg-gray-50 active:bg-gray-100',
 					]"
 				>
-					<span>{{ __(group.item_group) }}</span>
+					<span>{{ __(group.item_group, undefined, "POS Item Group") }}</span>
 				</button>
 			</div>
 		</div>
@@ -338,7 +338,7 @@
 								<LazyImage
 									v-if="item.image"
 									:src="item.image"
-									:alt="item.item_name"
+									:alt="itemLabel(item.item_name)"
 									container-class="relative w-full h-full"
 									img-class="w-full h-full object-cover"
 									root-margin="100px"
@@ -397,7 +397,7 @@
 						<!-- Item Details -->
 						<div class="min-w-0">
 							<h3 :class="itemNameClasses(kioskMode)">
-								{{ item.item_name }}
+								{{ itemLabel(item.item_name) }}
 							</h3>
 							<p :class="itemPriceClasses(kioskMode)">
 									<span class="font-semibold text-blue-600">{{ formatCurrency(item.rate || item.price_list_rate || 0) }}</span>
@@ -545,7 +545,7 @@
 									<LazyImage
 										v-if="item.image"
 										:src="item.image"
-										:alt="item.item_name"
+										:alt="itemLabel(item.item_name)"
 										container-class="relative w-full h-full"
 										img-class="w-full h-full object-cover"
 										root-margin="100px"
@@ -562,8 +562,8 @@
 								</div>
 							</td>
 							<td class="px-2 sm:px-3 py-2 max-w-[120px] sm:max-w-[180px] md:max-w-[200px]">
-								<div class="text-xs sm:text-sm font-medium text-gray-900 truncate" :title="item.item_name">
-									{{ item.item_name }}
+								<div class="text-xs sm:text-sm font-medium text-gray-900 truncate" :title="itemLabel(item.item_name)">
+									{{ itemLabel(item.item_name) }}
 								</div>
 							</td>
 							<td class="hidden sm:table-cell px-2 sm:px-3 py-2 whitespace-nowrap sm:max-w-[150px]">
@@ -736,6 +736,7 @@ import { useItemSearchStore } from "@/stores/itemSearch"
 import { usePOSSettingsStore } from "@/stores/posSettings"
 import { useStock } from "@/composables/useStock"
 import { formatCurrency as formatCurrencyUtil } from "@/utils/currency"
+import { itemLabel } from "@/utils/itemLabel"
 import { useToast } from "@/composables/useToast"
 import { createScanCatcher, isWindowOpen } from "@/utils/scanCatcher"
 import { scanMatchesItem } from "@/utils/scanMatch"
@@ -1236,8 +1237,8 @@ function selectItem(item, autoAdd = false) {
 
 	if (!skipValidation && isStockTracked && qty <= 0 && settingsStore.shouldEnforceStockValidation()) {
 		showError(item.is_bundle
-			? __('"{0}" cannot be added to cart. Bundle is out of stock. Allow Negative Stock is disabled.', [item.item_name])
-			: __('"{0}" cannot be added to cart. Item is out of stock. Allow Negative Stock is disabled.', [item.item_name]))
+			? __('"{0}" cannot be added to cart. Bundle is out of stock. Allow Negative Stock is disabled.', [itemLabel(item.item_name)])
+			: __('"{0}" cannot be added to cart. Item is out of stock. Allow Negative Stock is disabled.', [itemLabel(item.item_name)]))
 		return false
 	}
 
@@ -1272,7 +1273,7 @@ function selectScannedItem(item, autoAdd, touches) {
 	const touch = touches.find((t) => !t.used && t.itemCode === item.item_code)
 	if (touch) {
 		touch.used = true
-		showWarning(__('{0} was already added by touch. The scan did not add it again.', [item.item_name]))
+		showWarning(__('{0} was already added by touch. The scan did not add it again.', [itemLabel(item.item_name)]))
 		itemStore.clearSearch()
 	} else if (selectItem(item, autoAdd)) {
 		itemStore.clearSearch()
@@ -1393,7 +1394,7 @@ function formatCurrency(amount) {
 function showWarehouseAvailability(item) {
 	warehouseDialogItem.value = {
 		itemCode: item.item_code,
-		itemName: item.item_name,
+		itemName: itemLabel(item.item_name),
 		uom: item.uom || item.stock_uom || 'Nos',
 		company: settingsStore.company
 	}

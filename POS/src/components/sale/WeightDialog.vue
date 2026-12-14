@@ -3,7 +3,7 @@
 		<template #body-content>
 			<div class="py-2">
 				<div v-if="item" class="mb-4 text-center">
-					<h3 class="text-base font-semibold text-gray-900">{{ item.item_name }}</h3>
+					<h3 class="text-base font-semibold text-gray-900">{{ itemLabel(item.item_name) }}</h3>
 					<p class="text-sm text-gray-500">
 						{{ formatCurrency(item.price_list_rate || item.rate || 0, currency) }} / {{ item.uom }}
 					</p>
@@ -40,6 +40,7 @@
 
 <script setup>
 import { formatCurrency } from "@/utils/currency"
+import { itemLabel } from "@/utils/itemLabel"
 import { appendWeightKey, parseWeight } from "@/utils/weight"
 import { Button, Dialog } from "frappe-ui"
 import { computed, ref, watch } from "vue"

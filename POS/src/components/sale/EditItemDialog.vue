@@ -9,7 +9,7 @@
 						<img
 							v-if="localItem.image"
 							:src="localItem.image"
-							:alt="localItem.item_name"
+							:alt="itemLabel(localItem.item_name)"
 							class="w-full h-full object-cover"
 						/>
 						<svg
@@ -30,7 +30,7 @@
 					<!-- Item Info -->
 					<div class="flex-1 min-w-0">
 						<h3 class="text-base font-semibold text-gray-900 truncate">
-							{{ localItem.item_name }}
+							{{ itemLabel(localItem.item_name) }}
 						</h3>
 						<p class="text-sm text-gray-500 truncate">
 							{{ formatCurrency(localItem.price_list_rate || localItem.rate) }}<span v-if="priceUom"> / {{ priceUom }}</span>
@@ -225,6 +225,7 @@ import { useToast } from "@/composables/useToast"
 import { usePOSSettingsStore } from "@/stores/posSettings"
 import { useSerialNumberStore } from "@/stores/serialNumber"
 import { getItemStock } from "@/utils/stockValidator"
+import { itemLabel } from "@/utils/itemLabel"
 import { shownUom } from "@/utils/uomChoice"
 import { formatCurrency as formatCurrencyUtil, getCurrencySymbol } from "@/utils/currency"
 import { Button, Dialog } from "frappe-ui"
@@ -454,14 +455,14 @@ async function handleWarehouseChange() {
 			hasStock.value = false
 			showError(
 				__('"{0}" is not available in warehouse "{1}". Please select another warehouse.', 
-				[localItem.value.item_name, localWarehouse.value])
+				[itemLabel(localItem.value.item_name), localWarehouse.value])
 			)
 		} else if (availableStock < localQuantity.value) {
 			hasStock.value = false
 			showWarning(
 				__('Only {0} units of "{1}" available in "{2}". Current quantity: {3}', [
 					availableStock,
-					localItem.value.item_name,
+					itemLabel(localItem.value.item_name),
 					localWarehouse.value,
 					localQuantity.value
 				])
