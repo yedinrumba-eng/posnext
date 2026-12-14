@@ -2,6 +2,7 @@ import { createResource } from "frappe-ui"
 import { computed, ref, toRaw } from "vue"
 import { effectiveTaxRate, taxRulesFromResponse } from "@/utils/itemTax"
 import { ORDER_TYPES } from "@/utils/kitchenOrder"
+import { lineKey, matchesLine } from "@/utils/itemOptions"
 import { lineAmounts } from "@/utils/lineMath"
 import { cartTaxTotals, DEFAULT_ROUNDING_METHOD, normalizeRoundingMethod } from "@/utils/taxRounding"
 import { mergeQuantity } from "@/utils/weight"
@@ -176,7 +177,10 @@ export function useInvoice() {
 	function addItem(item, quantity = 1) {
 		const itemUom = item.uom || item.stock_uom
 		const existingItem = invoiceItems.value.find(
-			(i) => i.item_code === item.item_code && i.uom === itemUom,
+			(i) =>
+				i.item_code === item.item_code &&
+				i.uom === itemUom &&
+				lineKey(i) === lineKey(item),
 		)
 
 		if (existingItem) {
@@ -243,6 +247,11 @@ export function useInvoice() {
 				// SNAP/EBT eligibility from the server (S10.8b)
 				snap_eligible: item.snap_eligible ? 1 : 0,
 			}
+			// Dish options chosen at the register (spec 083b)
+			if (lineKey(item) !== "") {
+				newItem.korvex_choices = item.korvex_choices
+				newItem.korvex_choices_text = item.korvex_choices_text
+			}
 			invoiceItems.value.push(newItem)
 			// Recalculate the newly added item to apply taxes
 			recalculateItem(newItem)
@@ -263,15 +272,10 @@ export function useInvoice() {
 	 *                            If provided, only removes the item with matching item_code AND uom.
 	 *                            If null, removes the first item matching item_code.
 	 */
-	function removeItem(itemCode, uom = null) {
-		let itemToRemove
-		if (uom) {
-			itemToRemove = invoiceItems.value.find(
-				(i) => i.item_code === itemCode && i.uom === uom,
-			)
-		} else {
-			itemToRemove = invoiceItems.value.find((i) => i.item_code === itemCode)
-		}
+	function removeItem(itemCode, uom = null, key = null) {
+		const itemToRemove = invoiceItems.value.find((i) =>
+			matchesLine(i, itemCode, uom, key),
+		)
 
 		if (itemToRemove) {
 			// Update cache incrementally (subtract removed item values)
@@ -287,15 +291,9 @@ export function useInvoice() {
 			}
 		}
 
-		if (uom) {
-			invoiceItems.value = invoiceItems.value.filter(
-				(i) => !(i.item_code === itemCode && i.uom === uom),
-			)
-		} else {
-			invoiceItems.value = invoiceItems.value.filter(
-				(i) => i.item_code !== itemCode,
-			)
-		}
+		invoiceItems.value = invoiceItems.value.filter(
+			(i) => !matchesLine(i, itemCode, uom, key),
+		)
 	}
 
 	/**
@@ -306,15 +304,10 @@ export function useInvoice() {
 	 *                            If provided, only updates the item with matching item_code AND uom.
 	 *                            If null, updates the first item matching item_code.
 	 */
-	function updateItemQuantity(itemCode, quantity, uom = null) {
-		let item
-		if (uom) {
-			item = invoiceItems.value.find(
-				(i) => i.item_code === itemCode && i.uom === uom,
-			)
-		} else {
-			item = invoiceItems.value.find((i) => i.item_code === itemCode)
-		}
+	function updateItemQuantity(itemCode, quantity, uom = null, key = null) {
+		const item = invoiceItems.value.find((i) =>
+			matchesLine(i, itemCode, uom, key),
+		)
 
 		if (item) {
 			// Store old values before update for incremental cache adjustment
@@ -683,6 +676,8 @@ export function useInvoice() {
 				conversion_factor: item.conversion_factor || 1,
 				discount_percentage: item.discount_percentage || 0,
 				discount_amount: item.discount_amount || 0,
+				// Dish options travel only when the line has them; the text is written by the server
+				...(lineKey(item) !== "" ? { korvex_choices: item.korvex_choices } : {}),
 			})),
 			payments: rawPayments.map((p) => ({
 				mode_of_payment: p.mode_of_payment,
@@ -744,6 +739,8 @@ export function useInvoice() {
 					conversion_factor: item.conversion_factor || 1,
 					discount_percentage: item.discount_percentage || 0,
 					discount_amount: item.discount_amount || 0,
+					// Dish options travel only when the line has them; the text is written by the server
+					...(lineKey(item) !== "" ? { korvex_choices: item.korvex_choices } : {}),
 				})),
 				payments: rawPayments.map((p) => ({
 					mode_of_payment: p.mode_of_payment,

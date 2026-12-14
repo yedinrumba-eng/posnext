@@ -791,7 +791,7 @@
 								</div>
 								<button
 									type="button"
-									@click.stop="$emit('remove-item', item.item_code, item.uom)"
+									@click.stop="$emit('remove-item', item.item_code, item.uom, lineKey(item))"
 									class="text-gray-400 hover:text-red-600 active:text-red-700 transition-colors flex-shrink-0 p-0.5 -m-0.5 touch-manipulation active:scale-90"
 									:aria-label="__('Remove {0}', [item.item_name])"
 									:title="__('Remove item')"
@@ -811,6 +811,17 @@
 									</svg>
 								</button>
 							</div>
+
+							<!-- Dish options chosen at the register (spec 083b): tap to change -->
+							<button
+								v-if="item.korvex_choices_text"
+								type="button"
+								@click.stop="$emit('change-options', item)"
+								class="min-h-[32px] text-start text-xs text-blue-600 leading-tight mb-0.5 touch-manipulation"
+								:title="__('Tap to change')"
+							>
+								{{ item.korvex_choices_text }}
+							</button>
 
 							<!-- Single Row: Quantity Counter, UOM, Price & Total -->
 							<div class="flex items-center justify-between gap-1.5">
@@ -1179,6 +1190,7 @@ import { useFormatters } from "@/composables/useFormatters";
 import { isOffline } from "@/utils/offline";
 import { offlineWorker } from "@/utils/offline/workerClient";
 import { logger } from "@/utils/logger";
+import { lineKey } from "@/utils/itemOptions";
 import { shownUom } from "@/utils/uomChoice";
 import { FeatherIcon } from "frappe-ui";
 
@@ -1263,8 +1275,9 @@ const props = defineProps({
  * Events emitted to parent component for cart operations
  */
 const emit = defineEmits([
-	"update-quantity", // (itemCode, newQty, uom?) - Update item quantity
-	"remove-item", // (itemCode, uom?) - Remove item from cart
+	"update-quantity", // (itemCode, newQty, uom?, key?) - Update item quantity
+	"remove-item", // (itemCode, uom?, key?) - Remove item from cart
+	"change-options", // (item) - Open the dish options window to correct the choice
 	"select-customer", // (customer) - Select/change customer
 	"edit-customer", // (customer) - Open edit customer dialog
 	"create-customer", // (searchText) - Open create customer dialog
@@ -1713,7 +1726,7 @@ function getSmartStep(quantity) {
 function incrementQuantity(item) {
 	const step = getSmartStep(item.quantity);
 	const newQty = Math.round((item.quantity + step) * 10000) / 10000;
-	emit("update-quantity", item.item_code, newQty, item.uom);
+	emit("update-quantity", item.item_code, newQty, item.uom, lineKey(item));
 }
 
 /**
@@ -1728,9 +1741,9 @@ function decrementQuantity(item) {
 
 	if (newQty <= 0) {
 		// If quantity would be 0 or negative, remove the item
-		emit("remove-item", item.item_code, item.uom);
+		emit("remove-item", item.item_code, item.uom, lineKey(item));
 	} else {
-		emit("update-quantity", item.item_code, newQty, item.uom);
+		emit("update-quantity", item.item_code, newQty, item.uom, lineKey(item));
 	}
 }
 
@@ -1749,10 +1762,10 @@ function updateQuantity(item, value) {
 	if (isNaN(qty)) return;
 
 	// If quantity is zero or negative, remove the item from the cart
-	if (qty <= 0) return emit("remove-item", item.item_code, item.uom);
+	if (qty <= 0) return emit("remove-item", item.item_code, item.uom, lineKey(item));
 
 	// For positive numbers, update quantity immediately (no rounding here while typing)
-	emit("update-quantity", item.item_code, qty, item.uom);
+	emit("update-quantity", item.item_code, qty, item.uom, lineKey(item));
 }
 
 /**
@@ -1767,13 +1780,13 @@ function handleQuantityBlur(item) {
 	// When user leaves the input field, round and validate
 	if (!item.quantity || item.quantity <= 0) {
 		// If quantity is 0 or invalid, remove the item
-		emit("remove-item", item.item_code, item.uom);
+		emit("remove-item", item.item_code, item.uom, lineKey(item));
 	} else {
 		// Round to 4 decimal places for consistency
 		// 3 decimals: server float_precision (S9.1)
 		const roundedQty = Math.round(item.quantity * 1000) / 1000;
 		if (roundedQty !== item.quantity) {
-			emit("update-quantity", item.item_code, roundedQty, item.uom);
+			emit("update-quantity", item.item_code, roundedQty, item.uom, lineKey(item));
 		}
 	}
 }
@@ -1802,9 +1815,9 @@ async function selectUom(item, newUom) {
 	}
 
 	const currentUom = item.uom || item.stock_uom;
-	await cartStore.changeItemUOM(item.item_code, newUom, currentUom);
+	await cartStore.changeItemUOM(item.item_code, newUom, currentUom, lineKey(item));
 	openUomDropdown.value = null;
-	emit("update-uom", item.item_code, newUom);
+	emit("update-uom", item.item_code, newUom, null, lineKey(item));
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1833,7 +1846,12 @@ async function handleUpdateItem(updatedItem) {
 	// Get the original UOM from selectedItem (before any changes)
 	const originalUom = selectedItem.value?.uom || selectedItem.value?.stock_uom;
 	// Use store method to update item, passing original UOM to identify correct item
-	await cartStore.updateItemDetails(updatedItem.item_code, updatedItem, originalUom);
+	await cartStore.updateItemDetails(
+		updatedItem.item_code,
+		updatedItem,
+		originalUom,
+		lineKey(selectedItem.value),
+	);
 	// Also emit for parent component compatibility
 	emit("edit-item", updatedItem);
 }

@@ -2,6 +2,7 @@ import { useInvoice } from "@/composables/useInvoice"
 import { usePOSOffersStore } from "@/stores/posOffers"
 import { usePOSSettingsStore } from "@/stores/posSettings"
 import { parseError } from "@/utils/errorHandler"
+import { findTwin, lineKey, matchesLine } from "@/utils/itemOptions"
 import {
 	checkStockAvailability,
 	formatStockError,
@@ -1225,12 +1226,11 @@ export const usePOSCartStore = defineStore("posCart", () => {
 	 * Find a cart item by item_code and optionally by UOM
 	 * @param {string} itemCode - Item code to find
 	 * @param {string|null} uom - Optional UOM to match
+	 * @param {string|null} key - Optional dish options signature (null = any, "" = none)
 	 * @returns {Object|undefined} Cart item or undefined
 	 */
-	function findCartItem(itemCode, uom = null) {
-		return invoiceItems.value.find((item) =>
-			item.item_code === itemCode && (!uom || item.uom === uom)
-		)
+	function findCartItem(itemCode, uom = null, key = null) {
+		return invoiceItems.value.find((item) => matchesLine(item, itemCode, uom, key))
 	}
 
 	/**
@@ -1244,7 +1244,8 @@ export const usePOSCartStore = defineStore("posCart", () => {
 		return invoiceItems.value.find((item) =>
 			item.item_code === itemCode &&
 			item.uom === targetUom &&
-			item !== excludeItem
+			item !== excludeItem &&
+			(!excludeItem || lineKey(item) === lineKey(excludeItem))
 		)
 	}
 
@@ -1303,9 +1304,9 @@ export const usePOSCartStore = defineStore("posCart", () => {
 	 * @param {string} newUom - New UOM to change to
 	 * @param {string|null} currentUom - Current UOM (required when same item has multiple UOMs)
 	 */
-	async function changeItemUOM(itemCode, newUom, currentUom = null) {
+	async function changeItemUOM(itemCode, newUom, currentUom = null, key = null) {
 		try {
-			const cartItem = findCartItem(itemCode, currentUom)
+			const cartItem = findCartItem(itemCode, currentUom, key)
 			if (!cartItem || cartItem.uom === newUom) return
 
 			// Check for existing item to merge with
@@ -1333,9 +1334,9 @@ export const usePOSCartStore = defineStore("posCart", () => {
 	 * @param {Object} updates - Updated details
 	 * @param {string|null} currentUom - Current UOM (required when same item has multiple UOMs)
 	 */
-	async function updateItemDetails(itemCode, updates, currentUom = null) {
+	async function updateItemDetails(itemCode, updates, currentUom = null, key = null) {
 		try {
-			const cartItem = findCartItem(itemCode, currentUom)
+			const cartItem = findCartItem(itemCode, currentUom, key)
 			if (!cartItem) {
 				throw new Error("Item not found in cart")
 			}
@@ -1376,6 +1377,31 @@ export const usePOSCartStore = defineStore("posCart", () => {
 			showError(parseError(error) || __("Failed to update item."))
 			return false
 		}
+	}
+
+	/**
+	 * Change the dish options of a cart line (spec 083b). If another line already has the new
+	 * signature, the two merge and the quantities add up.
+	 * @param {string} itemCode - Item code
+	 * @param {string|null} uom - UOM of the line
+	 * @param {string} key - Current signature of the line ("" = none)
+	 * @param {Object} fields - { korvex_choices, korvex_choices_text }
+	 * @returns {boolean} false when the line is not in the cart
+	 */
+	function changeItemChoices(itemCode, uom, key, fields) {
+		const cartItem = findCartItem(itemCode, uom, key)
+		if (!cartItem) return false
+		const nextKey = lineKey(fields)
+		if (nextKey === lineKey(cartItem)) return true
+
+		const twin = findTwin(invoiceItems.value, cartItem, nextKey)
+		if (twin) {
+			mergeItems(cartItem, twin, cartItem.quantity)
+			return true
+		}
+		cartItem.korvex_choices = fields.korvex_choices
+		cartItem.korvex_choices_text = fields.korvex_choices_text
+		return true
 	}
 
 	// Performance: Cache previous item codes hash to avoid unnecessary recalculations
@@ -1731,6 +1757,7 @@ export const usePOSCartStore = defineStore("posCart", () => {
 		reapplyOffer,
 		autoApplyEligibleOffers,
 		changeItemUOM,
+		changeItemChoices,
 		updateItemDetails,
 		getItemDetailsResource,
 		recalculateItem,
