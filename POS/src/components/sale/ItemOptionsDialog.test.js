@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { enableAutoUnmount, mount } from "@vue/test-utils"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { nextTick } from "vue"
 
 vi.mock("frappe-ui", () => ({
 	Dialog: {
@@ -213,5 +214,34 @@ describe("ItemOptionsDialog", () => {
 
 		await tap(w, "Beef")
 		expect(w.text()).toContain("Step 2 of 3")
+	})
+
+	it("G7: after the last choice closes the window, a layer takes the taps for 400 ms", async () => {
+		vi.useRealTimers()
+		vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] })
+		const shield = () => document.body.querySelector('[data-test="options-shield"]')
+
+		const w = mountDialog()
+		await tap(w, "Beef")
+		await tap(w, "Chicken")
+		await tap(w, "Rice")
+		expect(w.emitted("update:modelValue").at(-1)).toEqual([false])
+		expect(shield()).toBeNull()
+
+		await w.setProps({ modelValue: false })
+		expect(shield()).not.toBeNull()
+
+		vi.advanceTimersByTime(399)
+		await nextTick()
+		expect(shield()).not.toBeNull()
+
+		vi.advanceTimersByTime(1)
+		await nextTick()
+		expect(shield()).toBeNull()
+	})
+
+	it("G8: a tap outside the window does not close it", () => {
+		const w = mountDialog()
+		expect(w.find(".dialog").attributes("disable-outside-click-to-close")).toBe("true")
 	})
 })

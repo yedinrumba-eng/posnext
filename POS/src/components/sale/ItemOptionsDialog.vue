@@ -1,5 +1,5 @@
 <template>
-	<Dialog v-model="isOpen" :options="{ title: itemLabel(item?.item_name) || '', size: 'lg' }">
+	<Dialog v-model="isOpen" :options="{ title: itemLabel(item?.item_name) || '', size: 'lg' }" :disable-outside-click-to-close="true">
 		<template #body-content>
 			<div v-if="group" class="py-2">
 				<div class="mb-1 flex items-baseline justify-between gap-2">
@@ -32,16 +32,19 @@
 			</div>
 		</template>
 	</Dialog>
+	<Teleport to="body"><div v-if="shielded" data-test="options-shield" class="pointer-events-auto fixed inset-0 z-[9999]" /></Teleport>
 </template>
 
 <script setup>
 import { choicesLabel, itemLabel, labelPair } from "@/utils/itemLabel"
 import { choiceFields } from "@/utils/itemOptions"
 import { Button, Dialog } from "frappe-ui"
-import { computed, ref, watch } from "vue"
+import { computed, onBeforeUnmount, ref, watch } from "vue"
 
 // A tap closer than this to the one before does not count (D-083b.6)
 const TAP_GUARD_MS = 250
+// For a moment after closing, an invisible layer takes the taps, so the second tap of a double tap never reaches what is behind the window
+const CLOSE_SHIELD_MS = 400
 
 const props = defineProps({
 	modelValue: Boolean,
@@ -53,7 +56,9 @@ const emit = defineEmits(["update:modelValue", "confirm"])
 
 const step = ref(0)
 const picks = ref({})
+const shielded = ref(false)
 let lastTap = 0
+let shieldTimer = null
 
 const isOpen = computed({
 	get: () => props.modelValue,
@@ -67,14 +72,23 @@ const pickedText = computed(() => choicesLabel(choiceFields(props.groups, picks.
 watch(
 	() => props.modelValue,
 	(open) => {
+		clearTimeout(shieldTimer)
 		if (open) {
+			shielded.value = false
 			step.value = 0
 			picks.value = {}
 			// The tap that opened the window counts as the one before: a double tap on the dish never picks the first choice
 			lastTap = Date.now()
+		} else {
+			shielded.value = true
+			shieldTimer = setTimeout(() => {
+				shielded.value = false
+			}, CLOSE_SHIELD_MS)
 		}
 	},
 )
+
+onBeforeUnmount(() => clearTimeout(shieldTimer))
 
 function choose(choice) {
 	const now = Date.now()
