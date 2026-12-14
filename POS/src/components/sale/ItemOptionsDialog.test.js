@@ -115,6 +115,7 @@ describe("ItemOptionsDialog", () => {
 		await tap(w, "Beef")
 		expect(w.text()).toContain("Step 2 of 3")
 		expect(fixedButton(w, "Back").attributes("disabled")).toBeUndefined()
+		vi.advanceTimersByTime(300)
 		await fixedButton(w, "Back").trigger("click")
 		expect(w.text()).toContain("Step 1 of 3")
 		expect(fixedButton(w, "Back").attributes("disabled")).toBeDefined()
@@ -127,6 +128,7 @@ describe("ItemOptionsDialog", () => {
 
 		const other = mountDialog()
 		await tap(other, "Beef")
+		vi.advanceTimersByTime(300)
 		await fixedButton(other, "Cancel").trigger("click")
 		expect(other.emitted("confirm")).toBeUndefined()
 		expect(other.emitted("update:modelValue").at(-1)).toEqual([false])
@@ -243,5 +245,61 @@ describe("ItemOptionsDialog", () => {
 	it("G8: a tap outside the window does not close it", () => {
 		const w = mountDialog()
 		expect(w.find(".dialog").attributes("disable-outside-click-to-close")).toBe("true")
+	})
+
+	it("G9: Cancel and Back share the 250 ms guard with the choices", async () => {
+		const w = mountDialog()
+		await tap(w, "Beef")
+		// a double tap that lands on Cancel right after a pick does not close the window
+		vi.advanceTimersByTime(100)
+		await fixedButton(w, "Cancel").trigger("click")
+		expect(w.emitted("update:modelValue")).toBeUndefined()
+		// the same Cancel after 300 ms does
+		vi.advanceTimersByTime(300)
+		await fixedButton(w, "Cancel").trigger("click")
+		expect(w.emitted("update:modelValue").at(-1)).toEqual([false])
+
+		const other = mountDialog()
+		await tap(other, "Beef")
+		vi.advanceTimersByTime(300)
+		await fixedButton(other, "Back").trigger("click")
+		expect(other.text()).toContain("Step 1 of 3")
+		// a choice within 250 ms of Back does not count
+		vi.advanceTimersByTime(100)
+		await choiceButton(other, "Chicken").trigger("click")
+		expect(other.text()).toContain("Step 1 of 3")
+		// after 300 ms it does
+		await tap(other, "Chicken")
+		expect(other.text()).toContain("Step 2 of 3")
+		// and Back right after a pick is ignored too
+		vi.advanceTimersByTime(100)
+		await fixedButton(other, "Back").trigger("click")
+		expect(other.text()).toContain("Step 2 of 3")
+	})
+
+	it("G10: the grid has the same height variables in every step and the shield avoids inset-0", async () => {
+		const many = Array.from({ length: 10 }, (_, i) => ({ id: `c${i}`, label: `Choice ${i}`, alt_label: "" }))
+		const few = many.slice(0, 3)
+		const groups = [
+			{ id: "big", label: "Big", alt_label: "", family: "Big", choices: many },
+			{ id: "small", label: "Small", alt_label: "", family: "Small", choices: few },
+		]
+		const w = mountDialog({ groups })
+		const vars = () => {
+			const style = w.get('[data-test="options-grid"]').element.style
+			return [style.getPropertyValue("--rows-2"), style.getPropertyValue("--rows-3")]
+		}
+		// 10 choices: 5 rows of 2, 4 rows of 3
+		expect(vars()).toEqual(["5", "4"])
+		await tap(w, "Choice 0")
+		expect(w.text()).toContain("Step 2 of 2")
+		expect(vars()).toEqual(["5", "4"])
+
+		vi.useRealTimers()
+		vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] })
+		const shield = () => document.body.querySelector('[data-test="options-shield"]')
+		await w.setProps({ modelValue: false })
+		expect(shield()).not.toBeNull()
+		expect(shield().classList.contains("inset-0")).toBe(false)
 	})
 })

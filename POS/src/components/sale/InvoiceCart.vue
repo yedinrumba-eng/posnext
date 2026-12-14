@@ -817,7 +817,7 @@
 								v-if="item.korvex_choices_text"
 								type="button"
 								@click.stop="$emit('change-options', item)"
-								class="min-h-[32px] text-start text-xs text-blue-600 leading-tight mb-0.5 touch-manipulation"
+								class="min-h-[44px] w-full text-start text-sm text-blue-800 leading-tight mb-0.5 touch-manipulation"
 								:title="__('Tap to change')"
 							>
 								{{ choicesLabel(item.korvex_choices_text) }}
