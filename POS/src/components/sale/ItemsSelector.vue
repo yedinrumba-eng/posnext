@@ -241,8 +241,22 @@
 			role="alert"
 			class="mx-1.5 sm:mx-3 my-1.5 p-2 bg-red-50 border border-red-300 rounded-lg text-xs text-red-800 flex items-start gap-2"
 		>
-			<div class="flex-1 min-w-0 max-h-24 overflow-y-auto">
-				<p v-for="(notice, index) in scanQueue.notices" :key="index">{{ notice }}</p>
+			<div class="flex-1 min-w-0">
+				<div class="max-h-24 overflow-y-auto">
+					<p v-for="(notice, index) in scanQueue.notices" :key="index">{{ notice }}</p>
+				</div>
+				<!-- Missing codes that can be added as a new product (spec 086b) -->
+				<div v-if="quickItemEnabled && scanQueue.missing?.length" class="mt-2 flex max-h-28 flex-wrap gap-2 overflow-y-auto">
+					<button
+						v-for="code in scanQueue.missing"
+						:key="code"
+						type="button"
+						class="min-h-[44px] rounded bg-blue-600 px-3 text-sm font-medium text-white touch-manipulation"
+						@click="emit('add-missing', code)"
+					>
+						{{ __('Add product {0}', [code]) }}
+					</button>
+				</div>
 			</div>
 			<button
 				type="button"
@@ -774,9 +788,10 @@ const props = defineProps({
 		required: true,
 	},
 	canLookupStock: { type: Boolean, default: false },
+	quickItemEnabled: { type: Boolean, default: false },
 })
 
-const emit = defineEmits(["item-selected"])
+const emit = defineEmits(["item-selected", "add-missing"])
 
 // Use composables
 const { getStockStatus } = useStock()

@@ -6,7 +6,7 @@ import { logger } from "@/utils/logger"
 import { labelMatches } from "@/utils/itemLabel"
 import { createResource } from "frappe-ui"
 import { defineStore } from "pinia"
-import { computed, ref } from "vue"
+import { computed, ref, toRaw } from "vue"
 import { useStockStore } from "./stock"
 import { useRealtimePosProfile } from "@/composables/useRealtimePosProfile"
 
@@ -1267,6 +1267,46 @@ export const useItemSearchStore = defineStore("itemSearch", () => {
 		}
 	}
 
+	// Puts `row` where the old row of the same item is; false when the list does not have it
+	function replaceRow(rows, registrySet, row) {
+		const index = rows.findIndex((item) => item.item_code === row.item_code)
+		if (index === -1) return false
+		const old = toRaw(rows[index])
+		itemRegistry.get(row.item_code)?.delete(old)
+		registrySet.delete(old)
+		rows.splice(index, 1, row)
+		registerItems([row], registrySet)
+		return true
+	}
+
+	// A product just added or priced at the register (spec 086b): its row joins the list without a full reload
+	async function addFreshItem(itemCode) {
+		try {
+			const response = await call("pos_next.api.items.get_items", {
+				pos_profile: posProfile.value,
+				search_term: itemCode,
+				item_group: null,
+				start: 0,
+				limit: 5,
+			})
+			const list = response?.message || response
+			const row = Array.isArray(list) ? list.find((item) => item?.item_code === itemCode) : null
+			if (!row) return
+			const listed = replaceRow(allItems.value, registeredAllItems, row)
+			replaceRow(searchResults.value, registeredSearchItems, row)
+			if (!listed) appendAllItems([row])
+			else {
+				// the filtered list is cached by this version
+				allItemsVersion.value += 1
+				clearBaseCache()
+			}
+			await offlineWorker.cacheItems([row])
+		} catch (error) {
+			// the scan queue still finds it on the server
+			log.warn("Could not add the new item to the list", error)
+		}
+	}
+
 	async function getItem(itemCode) {
 		try {
 			const cacheReady = await offlineWorker.isCacheReady()
@@ -1475,6 +1515,7 @@ export const useItemSearchStore = defineStore("itemSearch", () => {
 		searchItems,
 		loadItemGroups,
 		searchByBarcode,
+		addFreshItem,
 		getItem,
 		setSearchTerm,
 		clearSearch,

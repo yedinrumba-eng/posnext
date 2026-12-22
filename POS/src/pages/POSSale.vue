@@ -329,7 +329,9 @@
 								:currency="shiftStore.profileCurrency"
 								:scan-queue="scanQueue"
 								:can-lookup-stock="canLookupStock"
+								:quick-item-enabled="quickItem.setup.enabled && !offlineStore.isOffline"
 								@item-selected="handleItemSelected"
+								@add-missing="openQuickItem($event, false)"
 							/>
 						</div>
 					</keep-alive>
@@ -646,6 +648,22 @@
 				:item="optionsItem"
 				:groups="optionsGroups"
 				@confirm="handleOptionsConfirmed"
+			/>
+
+			<!-- New product at the register (spec 086b) -->
+			<QuickItemDialog
+				:model-value="quickItemOpen"
+				:mode="quickItemMode"
+				:code="quickItemCode"
+				:item="quickItemFound"
+				:groups="quickItem.setup.groups"
+				:max-price-cents="quickItem.setup.max_price_cents"
+				:uom="quickItem.setup.uom"
+				:currency="shiftStore.profileCurrency"
+				:saving="quickItemSaving"
+				:error-text="quickItemErrorText"
+				@update:model-value="(open) => open || closeQuickItem()"
+				@save="saveQuickItem"
 			/>
 
 			<!-- Invoice History Dialog -->
@@ -1115,6 +1133,9 @@ import { lineKey } from "@/utils/itemOptions";
 import { choiceFields } from "@/utils/itemOptions";
 import { useItemOptionsStore } from "@/stores/itemOptions";
 import ItemOptionsDialog from "@/components/sale/ItemOptionsDialog.vue";
+import QuickItemDialog from "@/components/sale/QuickItemDialog.vue";
+import { createQuickItemFlow, useQuickItemStore } from "@/stores/quickItem";
+import { isWindowOpen } from "@/utils/scanCatcher";
 import { offlineKitchenRows, serverKitchenRows } from "@/utils/kitchenOrder";
 import { useCashierSwitch } from "@/composables/useCashierSwitch";
 import { useWidthObserver } from "@/composables/useWidthObserver";
@@ -1128,6 +1149,20 @@ const kitchenBand = useKitchenBandStore();
 const appOrders = useAppOrdersStore();
 const itemOptions = useItemOptionsStore();
 itemOptions.load(offlineStore.isOffline);
+// New products at the register (spec 086b): asked for each POS Profile
+const quickItem = useQuickItemStore();
+watch(
+	() => shiftStore.profileName,
+	(profile) => quickItem.load(profile),
+	{ immediate: true }
+);
+// a load lost without network is asked again when the connection is back
+watch(
+	() => offlineStore.isOffline,
+	(offline) => {
+		if (!offline) quickItem.retry();
+	}
+);
 const draftsStore = usePOSDraftsStore();
 const posSettingsStore = usePOSSettingsStore();
 const itemStore = useItemSearchStore();
@@ -1955,12 +1990,55 @@ const scanQueue = createScanQueue({
 		uiStore.showItemSelectionDialog ||
 		uiStore.showBatchSerialDialog ||
 		uiStore.showPaymentDialog ||
-		optionsDialogOpen.value,
+		optionsDialogOpen.value ||
+		quickItemOpen.value,
 });
+
+// A missing code becomes a new product (spec 086b)
+const quickItemFlow = createQuickItemFlow({
+	store: quickItem,
+	queue: scanQueue,
+	isOffline: () => offlineStore.isOffline,
+	// any other window or a sale on its way: the window does not open by itself
+	isBlocked: () =>
+		scanQueue.holds > 0 ||
+		weightDialogOpen.value ||
+		uiStore.showItemSelectionDialog ||
+		uiStore.showBatchSerialDialog ||
+		uiStore.showPaymentDialog ||
+		optionsDialogOpen.value ||
+		isWindowOpen(),
+	warn: showWarning,
+	refresh: (itemCode) => itemStore.addFreshItem(itemCode),
+});
+const {
+	open: quickItemOpen,
+	mode: quickItemMode,
+	code: quickItemCode,
+	found: quickItemFound,
+	saving: quickItemSaving,
+	errorKey: quickItemErrorKey,
+	openQuickItem,
+	saveQuickItem,
+	close: closeQuickItem,
+} = quickItemFlow;
+const quickItemErrorText = computed(() =>
+	quickItemErrorKey.value
+		? __(quickItemErrorKey.value, [formatCurrency(quickItem.setup.max_price_cents / 100)])
+		: ""
+);
+watch(
+	[() => scanQueue.missing.join("|"), () => scanQueue.pending],
+	() => quickItemFlow.autoOpen(),
+	{ flush: "post" }
+);
+
 cartStore.$onAction(({ name }) => {
 	if (name === "clearCart") scanQueue.clear();
+	if (name === "clearCart") quickItemFlow.reset();
 });
 onUnmounted(() => scanQueue.clear());
+onUnmounted(() => quickItemFlow.reset());
 
 function scansPending() {
 	const unfinished = itemsSelectorRef.value?.scanUnfinished() === true;
