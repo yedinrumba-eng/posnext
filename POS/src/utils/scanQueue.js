@@ -2,6 +2,10 @@ import { reactive, watch } from "vue"
 import { scanMatchesItem } from "@/utils/scanMatch"
 
 export const SCAN_TIMEOUT_MS = 5000
+// Codes that did not exist and may be added at the register (spec 086b)
+const MISSING_MAX = 20
+const NEW_CODE = /^[0-9]{8,14}$/
+const notFoundText = (code) => __("Item Not Found: No item found with barcode: {0}", [code])
 
 // Runs `call` with a time limit. Resolves { ok, value }; an answer that comes after the limit is dropped.
 function limited(call) {
@@ -37,6 +41,8 @@ export function createScanQueue({ search, searchCache, add, quantity, isBlocked 
 		pending: 0,
 		holds: 0,
 		notices: [],
+		missing: [],
+		forget,
 		hold,
 		enqueue,
 		touched,
@@ -46,6 +52,24 @@ export function createScanQueue({ search, searchCache, add, quantity, isBlocked 
 
 	function notify(text) {
 		state.notices.push(text)
+	}
+
+	// The last one that failed goes to the end; over the limit the oldest one leaves
+	function remember(code) {
+		drop(state.missing, code)
+		state.missing.push(code)
+		if (state.missing.length > MISSING_MAX) state.missing.shift()
+	}
+
+	function drop(list, value) {
+		for (let i = list.length - 1; i >= 0; i--) {
+			if (list[i] === value) list.splice(i, 1)
+		}
+	}
+
+	function forget(code) {
+		drop(state.missing, code)
+		drop(state.notices, notFoundText(code))
 	}
 
 	async function find(code) {
@@ -79,9 +103,12 @@ export function createScanQueue({ search, searchCache, add, quantity, isBlocked 
 		const item = await find(entry.code)
 		if (gen !== generation) return
 		if (!item) {
-			notify(__("Item Not Found: No item found with barcode: {0}", [entry.code]))
+			notify(notFoundText(entry.code))
+			if (NEW_CODE.test(entry.code)) remember(entry.code)
 			return
 		}
+		// it exists after all (a cut network, say): no longer a code to add; the notice stays
+		drop(state.missing, entry.code)
 		while (isBlocked() || state.holds > 0) {
 			await waitUntilOpen()
 			if (gen !== generation) return
@@ -155,6 +182,7 @@ export function createScanQueue({ search, searchCache, add, quantity, isBlocked 
 
 	function dismiss() {
 		state.notices.length = 0
+		state.missing.length = 0
 	}
 
 	return state
