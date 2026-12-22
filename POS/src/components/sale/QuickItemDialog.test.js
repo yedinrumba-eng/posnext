@@ -1,0 +1,159 @@
+// @vitest-environment jsdom
+import { enableAutoUnmount, mount } from "@vue/test-utils"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { nextTick } from "vue"
+
+vi.mock("frappe-ui", () => ({
+	Dialog: {
+		props: ["modelValue", "options"],
+		template:
+			'<div v-if="modelValue" class="dialog"><h2>{{ options && options.title }}</h2><slot name="body-content" /></div>',
+	},
+	Button: {
+		props: ["variant", "disabled"],
+		template: '<button type="button" :disabled="disabled"><slot /></button>',
+	},
+}))
+
+import QuickItemDialog from "./QuickItemDialog.vue"
+
+enableAutoUnmount(afterEach)
+const tr = (text, values) => (values ? text.replace(/{(\d+)}/g, (_, n) => values[n]) : text)
+globalThis.__ = tr
+
+// Spec 086b. The window that adds a missing product: nothing the scanner types can end up saved.
+const PROPS = {
+	modelValue: true,
+	mode: "form",
+	code: "999999999994",
+	groups: ["Group A", "Group B"],
+	maxPriceCents: 5000,
+	uom: "Nos",
+	currency: "USD",
+}
+
+const mountDialog = (props = {}) =>
+	mount(QuickItemDialog, { props: { ...PROPS, ...props }, global: { mocks: { __: tr } } })
+
+const button = (w, label) => w.findAll("button").find((b) => b.text() === label)
+const saveButton = (w) => button(w, "Save and add to cart")
+const nameInput = (w) => w.get('[data-test="quick-name"]')
+const price = (w) => w.get('[data-test="quick-price"]').text()
+
+async function tapKeys(w, ...keys) {
+	for (const key of keys) await button(w, key).trigger("click")
+}
+
+// One key on the name field, with the time the browser would give it.
+async function press(input, key, timeStamp) {
+	vi.advanceTimersByTime(10)
+	const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })
+	Object.defineProperty(event, "timeStamp", { value: timeStamp })
+	input.element.dispatchEvent(event)
+	if (!event.defaultPrevented && key.length === 1) {
+		input.element.value += key
+		input.element.dispatchEvent(new Event("input"))
+	}
+	await nextTick()
+	return event
+}
+
+beforeEach(() => {
+	vi.useFakeTimers({ toFake: ["Date"] })
+	vi.setSystemTime(new Date("2026-12-22T12:00:00Z"))
+})
+
+afterEach(() => {
+	vi.useRealTimers()
+})
+
+describe("QuickItemDialog", () => {
+	it("D1 Save is blocked until there is a name, a category and a price", async () => {
+		const w = mountDialog()
+		expect(w.text()).toContain("999999999994")
+		expect(saveButton(w).attributes("disabled")).toBeDefined()
+		await nameInput(w).setValue("Test soda")
+		expect(saveButton(w).attributes("disabled")).toBeDefined()
+		await button(w, "Group A").trigger("click")
+		expect(saveButton(w).attributes("disabled")).toBeDefined()
+		await tapKeys(w, "1", "2", "9")
+		expect(price(w)).toContain("1.29")
+		expect(saveButton(w).attributes("disabled")).toBeUndefined()
+
+		// nothing is saved in the first 250 ms
+		vi.advanceTimersByTime(100)
+		await saveButton(w).trigger("click")
+		expect(w.emitted("save")).toBeUndefined()
+		vi.advanceTimersByTime(200)
+		await saveButton(w).trigger("click")
+		expect(w.emitted("save")).toEqual([[{ name: "Test soda", group: "Group A", cents: 129 }]])
+
+		await w.setProps({ saving: true })
+		expect(saveButton(w).attributes("disabled")).toBeDefined()
+		expect(w.findAll("button").every((b) => b.attributes("type") === "button")).toBe(true)
+	})
+
+	it("D2 price mode shows the product and its unit, without name or categories", async () => {
+		const w = mountDialog({ mode: "price", item: { item_code: "A", item_name: "Old product", uom: "Box" } })
+		expect(w.text()).toContain("Old product")
+		expect(w.text()).toContain("Price per Box")
+		expect(w.find('[data-test="quick-name"]').exists()).toBe(false)
+		expect(button(w, "Group A")).toBeUndefined()
+		expect(saveButton(w).attributes("disabled")).toBeDefined()
+		await tapKeys(w, "5", "0")
+		vi.advanceTimersByTime(300)
+		await saveButton(w).trigger("click")
+		expect(w.emitted("save")).toEqual([[{ name: "", group: "", cents: 50 }]])
+	})
+
+	it("D3 a scan with the cursor in the name leaves the name as it was and saves nothing", async () => {
+		const w = mountDialog()
+		const input = nameInput(w)
+		await input.setValue("Coca ")
+		await button(w, "Group A").trigger("click")
+		await tapKeys(w, "9", "9")
+		vi.advanceTimersByTime(300)
+		const code = "0041331024808"
+		for (let i = 0; i < code.length; i++) await press(input, code[i], 1000 + i * 10)
+		const enter = await press(input, "Enter", 1000 + code.length * 10)
+		expect(input.element.value).toBe("Coca ")
+		expect(enter.defaultPrevented).toBe(true)
+		expect(w.emitted("save")).toBeUndefined()
+		expect(price(w)).toContain("0.99")
+	})
+
+	it("D4 digit keys and Enter do not change the price or save", async () => {
+		const w = mountDialog()
+		await nameInput(w).setValue("Test soda")
+		await button(w, "Group B").trigger("click")
+		await tapKeys(w, "2", "5")
+		vi.advanceTimersByTime(300)
+		const target = saveButton(w)
+		for (const key of ["0", "4", "1", "3"]) await target.trigger("keydown", { key })
+		vi.advanceTimersByTime(10)
+		const event = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })
+		target.element.dispatchEvent(event)
+		await nextTick()
+		expect(event.defaultPrevented).toBe(true)
+		expect(price(w)).toContain("0.25")
+		expect(w.emitted("save")).toBeUndefined()
+	})
+
+	it("D5 an error keeps what was written, and opening again starts empty", async () => {
+		const w = mountDialog()
+		await nameInput(w).setValue("Test soda")
+		await button(w, "Group A").trigger("click")
+		await tapKeys(w, "3", "0", "0")
+		await w.setProps({ errorText: "Could not reach the server. Try again." })
+		expect(w.text()).toContain("Could not reach the server. Try again.")
+		expect(nameInput(w).element.value).toBe("Test soda")
+		expect(price(w)).toContain("3.00")
+		expect(saveButton(w).attributes("disabled")).toBeUndefined()
+
+		await w.setProps({ modelValue: false })
+		await w.setProps({ modelValue: true, errorText: "" })
+		expect(nameInput(w).element.value).toBe("")
+		expect(price(w)).toContain("0.00")
+		expect(saveButton(w).attributes("disabled")).toBeDefined()
+	})
+})
