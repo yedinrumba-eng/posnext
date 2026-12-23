@@ -212,11 +212,12 @@ export function createQuickItemFlow({ store, queue, isOffline, isBlocked, warn, 
 		if (!store.setup.enabled || !lacksPrice(item)) return priceVerdict("ready")
 		if (isOffline()) return { kind: "stop", message: NO_INTERNET_PRICE }
 		const result = await store.lookup(scanned)
+		// `asked`: the queue does not trust this answer if it waited behind a window
 		const verdict = priceVerdict(result.status)
-		if (verdict.kind !== "price") return verdict
-		if (!result.item_code) return priceVerdict("pending_price")
+		if (verdict.kind !== "price") return { ...verdict, asked: true }
+		if (!result.item_code) return { ...priceVerdict("pending_price"), asked: true }
 		const { item_code, item_name, uom } = result
-		return { ...verdict, found: { item_code, item_name, uom } }
+		return { ...verdict, found: { item_code, item_name, uom }, asked: true }
 	}
 
 	// Its turn came and it cannot be added: ask for the price, or say why not

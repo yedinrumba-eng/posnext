@@ -100,8 +100,21 @@ export function createScanQueue({ search, searchCache, add, quantity, isBlocked,
 		})
 	}
 
+	const blockedNow = () => isBlocked() || state.holds > 0
+
+	// True when the cashier already added this product by touch; the scan says so and adds nothing
+	function usedByTouch(entry, item) {
+		const touch = entry.touches.find((t) => !t.used && t.itemCode === item.item_code)
+		if (!touch) return false
+		touch.used = true
+		notify(__("{0} was already added by touch. The scan did not add it again.", [item.item_name]))
+		return true
+	}
+
 	async function process(entry, gen) {
-		const item = await find(entry.code)
+		// an attempt is the search plus the price question
+		let startedBlocked = Boolean(checkPrice) && blockedNow()
+		let item = await find(entry.code)
 		if (gen !== generation) return
 		if (!item) {
 			notify(notFoundText(entry.code))
@@ -112,20 +125,32 @@ export function createScanQueue({ search, searchCache, add, quantity, isBlocked,
 		drop(state.missing, entry.code)
 		// asked only when the option is there: without it nothing is awaited
 		let verdict = null
-		if (checkPrice) {
+		while (checkPrice) {
 			verdict = await checkPrice(item, entry.code)
 			if (gen !== generation) return
+			// an answer taken behind a window or a charge may be old by now: a plain "add" that
+			// never asked the server is the only one that waits its turn as it is
+			const plainAdd = verdict.kind === "add" && !verdict.asked
+			if (plainAdd || !(startedBlocked || blockedNow())) break
+			while (blockedNow()) {
+				await waitUntilOpen()
+				if (gen !== generation) return
+			}
+			if (usedByTouch(entry, item)) return
+			startedBlocked = false
+			item = await find(entry.code)
+			if (gen !== generation) return
+			if (!item) {
+				// it was there a moment ago: not offered as a new product
+				notify(__("Not added to the cart: {0}", [entry.code]))
+				return
+			}
 		}
-		while (isBlocked() || state.holds > 0) {
+		while (blockedNow()) {
 			await waitUntilOpen()
 			if (gen !== generation) return
 		}
-		const touch = entry.touches.find((t) => !t.used && t.itemCode === item.item_code)
-		if (touch) {
-			touch.used = true
-			notify(__("{0} was already added by touch. The scan did not add it again.", [item.item_name]))
-			return
-		}
+		if (usedByTouch(entry, item)) return
 		if (verdict && verdict.kind !== "add") {
 			onUnpriced?.(verdict, entry.code)
 			if (verdict.kind === "stop") notify(__("Not added to the cart: {0}", [entry.code]))
