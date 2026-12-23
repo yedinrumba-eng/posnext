@@ -465,20 +465,21 @@ def update_invoice(data):
 
         # Populate missing fields (company, currency, accounts, etc.)
         # set_missing_values() rebuilds payments from the POS Profile with amount 0; keep the cashier's (spec 029).
+        # A return restores them after the totals: before, ERPNext would replace a refund above the total
+        # with the difference instead of rejecting it (spec 089).
+        is_return = cint(invoice_doc.get("is_return"))
         requested = None
-        if (
-            doctype == "Sales Invoice"
-            and invoice_doc.get("pos_profile")
-            and not cint(invoice_doc.get("is_return"))
-        ):
+        if doctype == "Sales Invoice" and invoice_doc.get("pos_profile"):
             requested = requested_payments(invoice_doc.get("payments"))
             invoice_doc.set("payments", [])
         invoice_doc.set_missing_values()
-        if requested is not None:
+        if requested is not None and not is_return:
             restore_requested_payments(invoice_doc, requested)
 
         # Calculate totals and apply discounts (with rounding disabled)
         invoice_doc.calculate_taxes_and_totals()
+        if requested is not None and is_return:
+            restore_requested_payments(invoice_doc, requested)
         if invoice_doc.grand_total is None:
             invoice_doc.grand_total = 0.0
         if invoice_doc.base_grand_total is None:
