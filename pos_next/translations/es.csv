@@ -1525,3 +1525,4 @@
 "The price must be more than 0 and up to {0}.","El precio tiene que ser mayor que 0 y hasta {0}.",""
 "Too many new products today. Tell the owner.","Demasiados productos nuevos hoy. Avísale al dueño.",""
 "The product was not saved. Tell the owner.","El producto no se guardó. Avísale al dueño.",""
+"No internet: this product has no price and was not added.","Sin internet: este producto no tiene precio y no se agregó.",""

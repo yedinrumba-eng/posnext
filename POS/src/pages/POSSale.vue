@@ -1980,6 +1980,9 @@ const scanQueue = createScanQueue({
 	search: (code) => (offlineStore.isOffline ? null : itemStore.searchByBarcode(code)),
 	searchCache: (code) => offlineWorker.searchCachedItems(code, 500),
 	add: handleItemSelected,
+	// a product without price asks for it first (spec 086g); the flow is created below
+	checkPrice: (item, code) => quickItemFlow.checkPrice(item, code),
+	onUnpriced: (verdict, code) => quickItemFlow.onUnpriced(verdict, code),
 	quantity: (code) =>
 		cartStore.invoiceItems.reduce(
 			(sum, line) => (line.item_code === code ? sum + (Number(line.quantity) || 0) : sum),

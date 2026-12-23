@@ -1,11 +1,12 @@
 import { call, callGet } from "@/utils/apiWrapper"
-import { resultAction, shouldAutoOpen } from "@/utils/quickItem"
+import { lacksPrice, priceVerdict, resultAction, shouldAutoOpen } from "@/utils/quickItem"
 import { defineStore } from "pinia"
 import { ref } from "vue"
 
 const METHODS = "korvexcio.retail.quick_item"
 const LIMIT_MS = 8000
 const NO_INTERNET = "No internet: a new product cannot be added now."
+const NO_INTERNET_PRICE = "No internet: this product has no price and was not added."
 
 const off = () => ({ enabled: false, groups: [], max_price_cents: 0, uom: "" })
 
@@ -206,6 +207,34 @@ export function createQuickItemFlow({ store, queue, isOffline, isBlocked, warn, 
 		}
 	}
 
+	// The scan queue asks before adding a product it found (spec 086g). Never rejects.
+	async function checkPrice(item, scanned) {
+		if (!store.setup.enabled || !lacksPrice(item)) return priceVerdict("ready")
+		if (isOffline()) return { kind: "stop", message: NO_INTERNET_PRICE }
+		const result = await store.lookup(scanned)
+		const verdict = priceVerdict(result.status)
+		if (verdict.kind !== "price") return verdict
+		if (!result.item_code) return priceVerdict("pending_price")
+		const { item_code, item_name, uom } = result
+		return { ...verdict, found: { item_code, item_name, uom } }
+	}
+
+	// Its turn came and it cannot be added: ask for the price, or say why not
+	function onUnpriced(verdict, scanned) {
+		if (verdict.kind !== "price") {
+			warn(__(verdict.message))
+			return
+		}
+		// a tapped lookup still on its way no longer counts
+		generation += 1
+		mode.value = "price"
+		code.value = scanned
+		found.value = verdict.found
+		saving.value = false
+		errorKey.value = ""
+		open.value = true
+	}
+
 	// The window by itself, for the last code that was not found
 	function autoOpen() {
 		const last = queue.missing[queue.missing.length - 1]
@@ -222,6 +251,8 @@ export function createQuickItemFlow({ store, queue, isOffline, isBlocked, warn, 
 		openQuickItem,
 		saveQuickItem,
 		autoOpen,
+		checkPrice,
+		onUnpriced,
 		close,
 		reset,
 	}

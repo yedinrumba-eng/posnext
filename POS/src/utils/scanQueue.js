@@ -29,8 +29,9 @@ function limited(call) {
 /**
  * Scanned codes are searched one at a time, in order. The ones that do not enter the cart
  * are written in `notices` until the cashier dismisses them (spec 073g).
+ * With `checkPrice`, a verdict other than "add" goes to `onUnpriced` instead of `add` (spec 086g).
  */
-export function createScanQueue({ search, searchCache, add, quantity, isBlocked }) {
+export function createScanQueue({ search, searchCache, add, quantity, isBlocked, checkPrice, onUnpriced }) {
 	// Plain array of { code, autoAdd, touches }; the first entry is the one being processed.
 	let entries = []
 	let generation = 0
@@ -109,6 +110,12 @@ export function createScanQueue({ search, searchCache, add, quantity, isBlocked 
 		}
 		// it exists after all (a cut network, say): no longer a code to add; the notice stays
 		drop(state.missing, entry.code)
+		// asked only when the option is there: without it nothing is awaited
+		let verdict = null
+		if (checkPrice) {
+			verdict = await checkPrice(item, entry.code)
+			if (gen !== generation) return
+		}
 		while (isBlocked() || state.holds > 0) {
 			await waitUntilOpen()
 			if (gen !== generation) return
@@ -117,6 +124,11 @@ export function createScanQueue({ search, searchCache, add, quantity, isBlocked 
 		if (touch) {
 			touch.used = true
 			notify(__("{0} was already added by touch. The scan did not add it again.", [item.item_name]))
+			return
+		}
+		if (verdict && verdict.kind !== "add") {
+			onUnpriced?.(verdict, entry.code)
+			if (verdict.kind === "stop") notify(__("Not added to the cart: {0}", [entry.code]))
 			return
 		}
 		const before = quantity(item.item_code)

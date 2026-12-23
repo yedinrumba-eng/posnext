@@ -77,6 +77,21 @@ const ACTIONS = {
 	unreachable: ["stop", "Could not reach the server. Try again."],
 }
 
+// A product the scanner found with nothing to charge (spec 086g). Variants, batch and serial
+// items have their own window.
+export function lacksPrice(item) {
+	const priced = item?.price_list_rate > 0 || item?.rate > 0
+	return !priced && !item?.has_variants && !item?.has_batch_no && !item?.has_serial_no
+}
+
+// What the scan queue does with that product, from the server status of the scanned code
+export function priceVerdict(status) {
+	if (status === "ready" || status === "off") return { kind: "add", message: "" }
+	if (status === "needs_price") return { kind: "price", message: "" }
+	const own = status === "disabled" || status === "ambiguous" || status === "unreachable"
+	return { kind: "stop", message: own ? resultAction(status).message : PENDING_PRICE }
+}
+
 // `message` is the English key of the translation; anything unknown stops with "not saved"
 export function resultAction(status) {
 	const known = Object.prototype.hasOwnProperty.call(ACTIONS, status)
