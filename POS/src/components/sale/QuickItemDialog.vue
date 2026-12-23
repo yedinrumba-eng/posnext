@@ -8,7 +8,13 @@
 			<!-- A scanner ends with Enter: no key here presses a button (D-086b.5) -->
 			<div class="space-y-3" @keydown.enter.prevent>
 				<template v-if="mode === 'form'">
-					<p class="font-mono text-sm text-gray-600">{{ code }}</p>
+					<!-- The notice shares the line of the code: it adds no height -->
+					<div class="flex items-center justify-between gap-2">
+						<p class="font-mono text-sm text-gray-600">{{ code }}</p>
+						<p v-if="suggested" data-test="quick-suggested" class="min-w-0 truncate text-sm text-amber-700">
+							{{ __("Suggested. Compare with the label.") }}
+						</p>
+					</div>
 					<!-- The size shares the row of the name: the register screen has no room for one more -->
 					<div class="flex gap-2">
 						<label class="block min-w-0 flex-1">
@@ -21,7 +27,8 @@
 								autocomplete="off"
 								:maxlength="NAME_MAX"
 								:value="name"
-								class="h-11 w-full rounded-lg border border-gray-300 px-3 text-base"
+								class="h-11 w-full rounded-lg border px-3 text-base"
+								:class="boxBorder"
 								@input="name = $event.target.value"
 								@keydown="onNameKey"
 							/>
@@ -36,7 +43,8 @@
 								:maxlength="sizeMax"
 								:placeholder="__('optional')"
 								:value="size"
-								class="h-11 w-full rounded-lg border border-gray-300 px-3 text-base"
+								class="h-11 w-full rounded-lg border px-3 text-base"
+								:class="boxBorder"
 								@input="size = $event.target.value"
 								@keydown="onSizeKey"
 							/>
@@ -116,6 +124,8 @@ const props = defineProps({
 	currency: { type: String, default: "USD" },
 	// 0: the server takes no size, so there is no box (spec 086h)
 	sizeMax: { type: Number, default: 0 },
+	// { name, size } proposed by the server, or null (spec 086i)
+	suggestion: { type: Object, default: null },
 	saving: Boolean,
 	errorText: { type: String, default: "" },
 })
@@ -126,6 +136,7 @@ const name = ref("")
 const size = ref("")
 const group = ref("")
 const cents = ref(0)
+const suggested = ref(false)
 let openedAt = 0
 // one guard per field: a run of digits in one never counts in the other
 let nameGuard = createNameGuard()
@@ -135,6 +146,8 @@ const isOpen = computed({
 	get: () => props.modelValue,
 	set: (value) => emit("update:modelValue", value),
 })
+
+const boxBorder = computed(() => (suggested.value ? "border-amber-500" : "border-gray-300"))
 
 const ready = computed(() => {
 	if (props.saving || cents.value <= 0) return false
@@ -150,11 +163,24 @@ watch(
 		size.value = ""
 		group.value = ""
 		cents.value = 0
+		suggested.value = false
 		openedAt = Date.now()
 		nameGuard = createNameGuard()
 		sizeGuard = createNameGuard()
 	},
 	{ immediate: true },
+)
+
+// Fills only untouched boxes: what the cashier wrote wins. The cursor stays where it is
+watch(
+	() => props.suggestion,
+	(value) => {
+		if (!value || !props.modelValue || props.mode !== "form") return
+		if (name.value || size.value) return
+		name.value = value.name
+		if (props.sizeMax > 0) size.value = value.size
+		suggested.value = true
+	},
 )
 
 function guardKey(guard, field, event) {

@@ -1,20 +1,23 @@
 import { call, callGet } from "@/utils/apiWrapper"
-import { lacksPrice, priceVerdict, resultAction, shouldAutoOpen } from "@/utils/quickItem"
+import { NAME_MAX, lacksPrice, priceVerdict, resultAction, shouldAutoOpen } from "@/utils/quickItem"
 import { defineStore } from "pinia"
 import { ref } from "vue"
 
 const METHODS = "korvexcio.retail.quick_item"
 const LIMIT_MS = 8000
+const SUGGEST_METHOD = "korvexcio.retail.quick_item_suggest.suggest_quick_item"
+// The window is already open: a slower suggestion is not worth waiting for (spec 086i)
+const SUGGEST_LIMIT_MS = 3000
 const NO_INTERNET = "No internet: a new product cannot be added now."
 const NO_INTERNET_PRICE = "No internet: this product has no price and was not added."
 
 const off = () => ({ enabled: false, groups: [], max_price_cents: 0, uom: "" })
 
 // Runs `request` with a time limit. Never rejects: what did not answer with a text status is "unreachable".
-function limited(request) {
+function limited(request, limitMs = LIMIT_MS) {
 	return new Promise((resolve) => {
 		const lost = () => resolve({ status: "unreachable" })
-		const timer = setTimeout(lost, LIMIT_MS)
+		const timer = setTimeout(lost, limitMs)
 		const done = (answer) => {
 			clearTimeout(timer)
 			if (typeof answer?.status === "string") resolve(answer)
@@ -59,6 +62,7 @@ export const useQuickItemStore = defineStore("quickItem", () => {
 			if (Number.isInteger(result.size_max) && result.size_max > 0) {
 				setup.value.size_max = result.size_max
 			}
+			if (result.suggest === true) setup.value.suggest = true
 		} catch (error) {
 			// The register stays as it was. A 4xx (no such method, not allowed) is an answer;
 			// no network, a timeout, 429 or a server that is down are not
@@ -86,8 +90,10 @@ export const useQuickItemStore = defineStore("quickItem", () => {
 		})
 	const price = (itemCode, cents) =>
 		post("price_quick_item", { item_code: itemCode, price_cents: cents })
+	const suggest = (barcode) =>
+		limited(() => call(SUGGEST_METHOD, { pos_profile: profile, barcode }), SUGGEST_LIMIT_MS)
 
-	return { setup, load, retry, lookup, create, price }
+	return { setup, load, retry, lookup, create, price, suggest }
 })
 
 // What happens from the "Add product" button to the cart; POSSale only connects it.
@@ -98,6 +104,8 @@ export function createQuickItemFlow({ store, queue, isOffline, isBlocked, warn, 
 	const found = ref(null)
 	const saving = ref(false)
 	const errorKey = ref("")
+	// Name and size proposed for the form, or null
+	const suggestion = ref(null)
 	// Codes that already had their one automatic opening
 	const opened = new Set()
 	// An answer of an older generation arrives after the window closed or the cart was emptied
@@ -143,6 +151,21 @@ export function createQuickItemFlow({ store, queue, isOffline, isBlocked, warn, 
 		queue.enqueue(itemCode, false)
 	}
 
+	// Asked once the form is open, never awaited and without `busy`: nobody waits for it
+	async function askSuggestion(target) {
+		const mine = generation
+		const result = await store.suggest(target)
+		if (mine !== generation || !open.value || code.value !== target) return
+		if (result.status === "restricted") {
+			// it never covers the text of a save that already failed
+			if (!errorKey.value) errorKey.value = resultAction("group_not_allowed").message
+			return
+		}
+		const { status, name, size } = result
+		if (status !== "ok" || typeof name !== "string" || !name || name.length > NAME_MAX) return
+		suggestion.value = { name, size: typeof size === "string" ? size : "" }
+	}
+
 	async function openQuickItem(target, automatic) {
 		if (busy || open.value || !target) return
 		if (isOffline()) {
@@ -179,7 +202,9 @@ export function createQuickItemFlow({ store, queue, isOffline, isBlocked, warn, 
 				? { item_code: result.item_code, item_name: result.item_name, uom: result.uom }
 				: null
 		errorKey.value = ""
+		suggestion.value = null
 		open.value = true
+		if (action.kind === "form" && store.setup.suggest) askSuggestion(target)
 	}
 
 	async function saveQuickItem({ name, size, group, cents }) {
@@ -254,6 +279,7 @@ export function createQuickItemFlow({ store, queue, isOffline, isBlocked, warn, 
 		found,
 		saving,
 		errorKey,
+		suggestion,
 		openQuickItem,
 		saveQuickItem,
 		autoOpen,

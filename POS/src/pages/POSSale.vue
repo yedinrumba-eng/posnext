@@ -660,6 +660,7 @@
 				:max-price-cents="quickItem.setup.max_price_cents"
 				:uom="quickItem.setup.uom"
 				:size-max="quickItem.setup.size_max"
+				:suggestion="quickItemSuggestion"
 				:currency="shiftStore.profileCurrency"
 				:saving="quickItemSaving"
 				:error-text="quickItemErrorText"
@@ -2024,6 +2025,7 @@ const {
 	errorKey: quickItemErrorKey,
 	openQuickItem,
 	saveQuickItem,
+	suggestion: quickItemSuggestion,
 	close: closeQuickItem,
 } = quickItemFlow;
 const quickItemErrorText = computed(() =>
