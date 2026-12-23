@@ -210,4 +210,52 @@ describe("QuickItemDialog", () => {
 		expect(w.emitted("save")).toBeUndefined()
 		expect(price(w)).toContain("0.99")
 	})
+
+	const NOTICE = "Suggested. Compare with the label."
+	const SUGGESTION = { name: "Test Soda", size: "12 oz" }
+	const notice = (w) => w.find('[data-test="quick-suggested"]')
+
+	it("D9 a suggestion fills the empty boxes with a notice, and opening again starts clean", async () => {
+		const w = mountDialog({ sizeMax: 40, suggestion: null })
+		const size = () => w.get('[data-test="quick-size"]')
+		expect(notice(w).exists()).toBe(false)
+
+		await w.setProps({ suggestion: { ...SUGGESTION } })
+		expect(nameInput(w).element.value).toBe("Test Soda")
+		expect(size().element.value).toBe("12 oz")
+		expect(notice(w).text()).toBe(NOTICE)
+
+		await w.setProps({ modelValue: false })
+		await w.setProps({ modelValue: true, suggestion: null })
+		expect(nameInput(w).element.value).toBe("")
+		expect(size().element.value).toBe("")
+		expect(notice(w).exists()).toBe(false)
+
+		// without a size box only the name is filled, and no size is saved
+		const plain = mountDialog({ suggestion: null })
+		await plain.setProps({ suggestion: { ...SUGGESTION } })
+		expect(nameInput(plain).element.value).toBe("Test Soda")
+		expect(plain.find('[data-test="quick-size"]').exists()).toBe(false)
+		expect(notice(plain).text()).toBe(NOTICE)
+		await button(plain, "Group A").trigger("click")
+		await tapKeys(plain, "1", "2", "9")
+		vi.advanceTimersByTime(300)
+		await saveButton(plain).trigger("click")
+		expect(plain.emitted("save")).toEqual([[{ name: "Test Soda", group: "Group A", cents: 129 }]])
+		expect(plain.emitted("save")[0][0]).not.toHaveProperty("size")
+	})
+
+	it("D10 with something already written in a box, a suggestion touches nothing", async () => {
+		for (const [box, typed] of [
+			["quick-name", "Coca "],
+			["quick-size", "2 L"],
+		]) {
+			const w = mountDialog({ sizeMax: 40, suggestion: null })
+			await w.get(`[data-test="${box}"]`).setValue(typed)
+			await w.setProps({ suggestion: { ...SUGGESTION } })
+			expect(nameInput(w).element.value).toBe(box === "quick-name" ? typed : "")
+			expect(w.get('[data-test="quick-size"]').element.value).toBe(box === "quick-size" ? typed : "")
+			expect(notice(w).exists()).toBe(false)
+		}
+	})
 })

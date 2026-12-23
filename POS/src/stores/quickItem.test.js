@@ -412,4 +412,192 @@ describe("quick item store", () => {
 		expect(h.queue.enqueue).not.toHaveBeenCalled()
 		expect(h.warnings).toEqual([])
 	})
+
+	const SUGGEST = "korvexcio.retail.quick_item_suggest.suggest_quick_item"
+	const MISSING = { status: "missing" }
+	const OTHER = "12345678"
+
+	// A register whose server also suggests
+	async function makeSuggest() {
+		const h = await make()
+		callGet.mockResolvedValueOnce({ ...SETUP, suggest: true })
+		await h.store.load("P1")
+		return h
+	}
+
+	// Opens the form of `target`; the suggestion answers when the test says so
+	async function openPending(h, target = CODE) {
+		call.mockResolvedValueOnce(MISSING)
+		const pending = later()
+		// does not wait for the suggestion
+		await h.flow.openQuickItem(target, false)
+		expect(h.flow.open.value).toBe(true)
+		expect(call).toHaveBeenLastCalledWith(SUGGEST, { pos_profile: "P1", barcode: target })
+		return pending
+	}
+
+	it("S13 the window opens first, and only an answer of this opening enters", async () => {
+		const store = useQuickItemStore()
+		for (const extra of [{}, { suggest: false }, { suggest: "yes" }, { suggest: 1 }]) {
+			callGet.mockResolvedValueOnce({ ...SETUP, ...extra })
+			await store.load("P1")
+			expect(store.setup, JSON.stringify(extra)).not.toHaveProperty("suggest")
+			expect(store.setup.enabled).toBe(true)
+		}
+
+		const h = await makeSuggest()
+		expect(h.store.setup.suggest).toBe(true)
+
+		const first = await openPending(h)
+		expect(h.flow.suggestion.value).toBe(null)
+		first.resolve({ status: "ok", name: "Test Soda", size: "12 oz" })
+		await settle()
+		expect(h.flow.suggestion.value).toEqual({ name: "Test Soda", size: "12 oz" })
+
+		// opening again starts without the last one, and the window was closed when the answer came
+		h.flow.close()
+		const closed = await openPending(h)
+		expect(h.flow.suggestion.value).toBe(null)
+		h.flow.close()
+		closed.resolve({ status: "ok", name: "Closed", size: "" })
+		await settle()
+		expect(h.flow.suggestion.value).toBe(null)
+
+		// the answer of another code
+		const old = await openPending(h)
+		h.flow.close()
+		const other = await openPending(h, OTHER)
+		old.resolve({ status: "ok", name: "Old", size: "" })
+		await settle()
+		expect(h.flow.suggestion.value).toBe(null)
+		other.resolve({ status: "ok", name: "Other", size: "" })
+		await settle()
+		expect(h.flow.suggestion.value).toEqual({ name: "Other", size: "" })
+
+		// the same code opened again: the answer of the first opening does not count
+		h.flow.close()
+		const before = await openPending(h)
+		h.flow.close()
+		const again = await openPending(h)
+		before.resolve({ status: "ok", name: "Before", size: "" })
+		await settle()
+		expect(h.flow.suggestion.value).toBe(null)
+		again.resolve({ status: "ok", name: "Again", size: "" })
+		await settle()
+		expect(h.flow.suggestion.value).toEqual({ name: "Again", size: "" })
+
+		// saving does not wait for it either
+		h.flow.close()
+		const slow = await openPending(h)
+		call.mockResolvedValueOnce({ ...READY, status: "created" })
+		await h.flow.saveQuickItem({ name: "Test", group: "Group A", cents: 100 })
+		expect(h.flow.open.value).toBe(false)
+		expect(h.queue.enqueue.mock.calls).toEqual([[READY.item_code, false]])
+		slow.resolve({ status: "ok", name: "Late", size: "" })
+		await settle()
+		expect(h.flow.suggestion.value).toBe(null)
+
+		// price mode asks for none
+		call.mockClear()
+		call.mockResolvedValueOnce({ status: "needs_price", item_code: "A", item_name: "A", uom: "Nos" })
+		await h.flow.openQuickItem(CODE, false)
+		expect(h.flow.mode.value).toBe("price")
+		h.flow.close()
+		h.flow.onUnpriced({ kind: "price", found: { item_code: "A", item_name: "A", uom: "Nos" } }, CODE)
+		await settle()
+		expect(call).toHaveBeenCalledTimes(1)
+
+		// neither does a server without it
+		const plain = await make()
+		call.mockClear()
+		call.mockResolvedValueOnce(MISSING)
+		await plain.flow.openQuickItem(CODE, false)
+		await settle()
+		expect(plain.flow.open.value).toBe(true)
+		expect(call).toHaveBeenCalledTimes(1)
+
+		const sale = readFileSync(
+			fileURLToPath(new URL("../pages/POSSale.vue", import.meta.url)),
+			"utf8",
+		)
+		expect(sale).toContain("suggestion: quickItemSuggestion")
+		expect(sale).toContain(':suggestion="quickItemSuggestion"')
+	})
+
+	it("S14 restricted warns in the window; anything else, an error or 3 s does nothing", async () => {
+		const BLOCKED = "This category cannot be added at the register."
+		const h = await makeSuggest()
+
+		const restricted = await openPending(h)
+		restricted.resolve({ status: "restricted" })
+		await settle()
+		expect(h.flow.open.value).toBe(true)
+		expect(h.flow.errorKey.value).toBe(BLOCKED)
+		expect(h.flow.suggestion.value).toBe(null)
+
+		// late, it does not mark the next window
+		h.flow.close()
+		const late = await openPending(h)
+		h.flow.close()
+		late.resolve({ status: "restricted" })
+		await settle()
+		expect(h.flow.errorKey.value).toBe("")
+
+		const nothing = (label) => {
+			expect(h.flow.open.value, label).toBe(true)
+			expect(h.flow.suggestion.value, label).toBe(null)
+			expect(h.flow.errorKey.value, label).toBe("")
+			expect(h.warnings, label).toEqual([])
+		}
+		const answers = [
+			null,
+			{},
+			{ status: "none" },
+			{ status: "made_up_status", name: "Test" },
+			{ status: "ok" },
+			{ status: "ok", name: "" },
+			{ status: "ok", name: 5 },
+			{ status: "ok", name: "a".repeat(81) },
+		]
+		for (const answer of answers) {
+			const pending = await openPending(h)
+			pending.resolve(answer)
+			await settle()
+			nothing(JSON.stringify(answer))
+			h.flow.close()
+		}
+
+		call.mockResolvedValueOnce(MISSING)
+		call.mockRejectedValueOnce(new Error("network"))
+		await h.flow.openQuickItem(CODE, false)
+		await settle()
+		expect(call).toHaveBeenLastCalledWith(SUGGEST, { pos_profile: "P1", barcode: CODE })
+		nothing("error")
+		h.flow.close()
+
+		// 80 characters still enter, and a size that is not text is empty
+		const longest = await openPending(h)
+		longest.resolve({ status: "ok", name: "a".repeat(80), size: 12 })
+		await settle()
+		expect(h.flow.suggestion.value).toEqual({ name: "a".repeat(80), size: "" })
+		h.flow.close()
+
+		// 3 s, on a fake clock
+		vi.useFakeTimers()
+		const slow = await openPending(h)
+		await vi.advanceTimersByTimeAsync(3000)
+		slow.resolve({ status: "ok", name: "Too late", size: "" })
+		await vi.advanceTimersByTimeAsync(0)
+		nothing("after 3 s")
+
+		let answered = false
+		call.mockImplementationOnce(() => new Promise(() => {}))
+		h.store.suggest(CODE).then(() => {
+			answered = true
+		})
+		await vi.advanceTimersByTimeAsync(2999)
+		expect(answered).toBe(false)
+		await vi.advanceTimersByTimeAsync(1)
+		expect(answered).toBe(true)
+	})
 })
