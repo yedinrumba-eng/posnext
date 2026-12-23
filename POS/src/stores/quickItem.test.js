@@ -358,4 +358,58 @@ describe("quick item store", () => {
 		)
 		expect(sale).toMatch(/\(\) => offlineStore\.isOffline,\s*\(offline\) => \{\s*if \(!offline\) quickItem\.retry\(\);/)
 	})
+
+	it("S11 size_max reaches the setup only as a whole number above 0", async () => {
+		const store = useQuickItemStore()
+		callGet.mockResolvedValueOnce({ ...SETUP, size_max: 40 })
+		await store.load("P1")
+		expect(store.setup).toEqual({ ...SETUP, size_max: 40 })
+
+		for (const extra of [{ size_max: "40" }, { size_max: 0 }, { size_max: -1 }, { size_max: 1.5 }, {}]) {
+			callGet.mockResolvedValueOnce({ ...SETUP, ...extra })
+			await store.load("P1")
+			expect(store.setup, JSON.stringify(extra)).not.toHaveProperty("size_max")
+			expect(store.setup.enabled).toBe(true)
+		}
+
+		const sale = readFileSync(
+			fileURLToPath(new URL("../pages/POSSale.vue", import.meta.url)),
+			"utf8",
+		)
+		expect(sale).toContain(':size-max="quickItem.setup.size_max"')
+	})
+
+	it("S12 the size goes in the call only when written, and its errors keep the window", async () => {
+		const h = await make()
+		call.mockResolvedValueOnce({ status: "missing" })
+		await h.flow.openQuickItem(CODE, false)
+
+		const values = { name: "Test", group: "Group A", cents: 100 }
+		const sent = {
+			pos_profile: "P1",
+			barcode: CODE,
+			item_name: "Test",
+			item_group: "Group A",
+			price_cents: 100,
+		}
+		call.mockResolvedValueOnce({ status: "bad_size" })
+		await h.flow.saveQuickItem({ ...values, size: "12 oz" })
+		expect(call).toHaveBeenLastCalledWith("korvexcio.retail.quick_item.create_quick_item", {
+			...sent,
+			item_size: "12 oz",
+		})
+		expect(h.flow.open.value).toBe(true)
+		expect(h.flow.errorKey.value).toBe("Write a valid size, or leave it empty.")
+
+		call.mockResolvedValueOnce({ status: "name_too_long" })
+		await h.flow.saveQuickItem(values)
+		expect(call.mock.calls.at(-1)[1]).toEqual(sent)
+		expect(call.mock.calls.at(-1)[1]).not.toHaveProperty("item_size")
+		expect(h.flow.open.value).toBe(true)
+		expect(h.flow.errorKey.value).toBe(
+			"The name and the size are too long together. Make them shorter.",
+		)
+		expect(h.queue.enqueue).not.toHaveBeenCalled()
+		expect(h.warnings).toEqual([])
+	})
 })

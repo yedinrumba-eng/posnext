@@ -152,4 +152,23 @@ describe("quickItem", () => {
 			expect(csv.includes(`\n"${message}",`), message).toBe(true)
 		}
 	})
+
+	it("U7 the two size answers are field errors, and their texts have a row in es.csv", () => {
+		expect(resultAction("bad_size")).toEqual({
+			kind: "field",
+			message: "Write a valid size, or leave it empty.",
+		})
+		expect(resultAction("name_too_long")).toEqual({
+			kind: "field",
+			message: "The name and the size are too long together. Make them shorter.",
+		})
+		const csv = readFileSync(
+			fileURLToPath(new URL("../../../pos_next/translations/es.csv", import.meta.url)),
+			"utf8",
+		).replace(/\r/g, "")
+		const texts = ["Size", resultAction("bad_size").message, resultAction("name_too_long").message]
+		for (const text of texts) {
+			expect(csv.includes(`\n"${text}",`), text).toBe(true)
+		}
+	})
 })

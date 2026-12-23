@@ -156,4 +156,58 @@ describe("QuickItemDialog", () => {
 		expect(price(w)).toContain("0.00")
 		expect(saveButton(w).attributes("disabled")).toBeDefined()
 	})
+
+	it("D6 there is no size box without sizeMax, or in price mode", () => {
+		const item = { item_code: "A", item_name: "Old product", uom: "Box" }
+		for (const props of [{}, { sizeMax: 0 }, { mode: "price", item, sizeMax: 40 }]) {
+			const w = mountDialog(props)
+			expect(w.find('[data-test="quick-size"]').exists()).toBe(false)
+		}
+	})
+
+	it("D7 the size is optional, is sent trimmed and is empty when opened again", async () => {
+		const w = mountDialog({ sizeMax: 40 })
+		const size = () => w.get('[data-test="quick-size"]')
+		expect(size().attributes("maxlength")).toBe("40")
+		expect(size().attributes("tabindex")).toBe("-1")
+
+		await nameInput(w).setValue("Test soda")
+		await button(w, "Group A").trigger("click")
+		await tapKeys(w, "1", "2", "9")
+		expect(saveButton(w).attributes("disabled")).toBeUndefined()
+		vi.advanceTimersByTime(300)
+		await saveButton(w).trigger("click")
+		expect(w.emitted("save")).toHaveLength(1)
+		expect(w.emitted("save")[0][0]).not.toHaveProperty("size")
+
+		await size().setValue(" 12 oz ")
+		await saveButton(w).trigger("click")
+		expect(w.emitted("save")[1]).toEqual([{ name: "Test soda", size: "12 oz", group: "Group A", cents: 129 }])
+
+		await w.setProps({ errorText: "Write a valid size, or leave it empty." })
+		expect(size().element.value).toBe(" 12 oz ")
+		expect(nameInput(w).element.value).toBe("Test soda")
+
+		await w.setProps({ modelValue: false })
+		await w.setProps({ modelValue: true, errorText: "" })
+		expect(size().element.value).toBe("")
+	})
+
+	it("D8 a scan with the cursor in the size leaves it as it was and saves nothing", async () => {
+		const w = mountDialog({ sizeMax: 40 })
+		await nameInput(w).setValue("Coca ")
+		const input = w.get('[data-test="quick-size"]')
+		await input.setValue("12 ")
+		await button(w, "Group A").trigger("click")
+		await tapKeys(w, "9", "9")
+		vi.advanceTimersByTime(300)
+		const code = "0041331024808"
+		for (let i = 0; i < code.length; i++) await press(input, code[i], 1000 + i * 10)
+		const enter = await press(input, "Enter", 1000 + code.length * 10)
+		expect(input.element.value).toBe("12 ")
+		expect(nameInput(w).element.value).toBe("Coca ")
+		expect(enter.defaultPrevented).toBe(true)
+		expect(w.emitted("save")).toBeUndefined()
+		expect(price(w)).toContain("0.99")
+	})
 })
