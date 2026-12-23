@@ -9,21 +9,39 @@
 			<div class="space-y-3" @keydown.enter.prevent>
 				<template v-if="mode === 'form'">
 					<p class="font-mono text-sm text-gray-600">{{ code }}</p>
-					<label class="block">
-						<span class="mb-1 block text-sm font-medium text-gray-700">{{ __("Product name") }}</span>
-						<!-- tabindex -1: opening the window never leaves the cursor here -->
-						<input
-							data-test="quick-name"
-							type="text"
-							tabindex="-1"
-							autocomplete="off"
-							:maxlength="NAME_MAX"
-							:value="name"
-							class="h-11 w-full rounded-lg border border-gray-300 px-3 text-base"
-							@input="name = $event.target.value"
-							@keydown="onNameKey"
-						/>
-					</label>
+					<!-- The size shares the row of the name: the register screen has no room for one more -->
+					<div class="flex gap-2">
+						<label class="block min-w-0 flex-1">
+							<span class="mb-1 block text-sm font-medium text-gray-700">{{ __("Product name") }}</span>
+							<!-- tabindex -1: opening the window never leaves the cursor here -->
+							<input
+								data-test="quick-name"
+								type="text"
+								tabindex="-1"
+								autocomplete="off"
+								:maxlength="NAME_MAX"
+								:value="name"
+								class="h-11 w-full rounded-lg border border-gray-300 px-3 text-base"
+								@input="name = $event.target.value"
+								@keydown="onNameKey"
+							/>
+						</label>
+						<label v-if="sizeMax > 0" class="block w-28 shrink-0">
+							<span class="mb-1 block text-sm font-medium text-gray-700">{{ __("Size") }}</span>
+							<input
+								data-test="quick-size"
+								type="text"
+								tabindex="-1"
+								autocomplete="off"
+								:maxlength="sizeMax"
+								:placeholder="__('optional')"
+								:value="size"
+								class="h-11 w-full rounded-lg border border-gray-300 px-3 text-base"
+								@input="size = $event.target.value"
+								@keydown="onSizeKey"
+							/>
+						</label>
+					</div>
 					<div>
 						<span class="mb-1 block text-sm font-medium text-gray-700">{{ __("Category") }}</span>
 						<div class="flex max-h-28 flex-wrap gap-2 overflow-y-auto">
@@ -96,6 +114,8 @@ const props = defineProps({
 	maxPriceCents: { type: Number, default: 0 },
 	uom: { type: String, default: "" },
 	currency: { type: String, default: "USD" },
+	// 0: the server takes no size, so there is no box (spec 086h)
+	sizeMax: { type: Number, default: 0 },
 	saving: Boolean,
 	errorText: { type: String, default: "" },
 })
@@ -103,10 +123,13 @@ const props = defineProps({
 const emit = defineEmits(["update:modelValue", "save"])
 
 const name = ref("")
+const size = ref("")
 const group = ref("")
 const cents = ref(0)
 let openedAt = 0
-let guard = createNameGuard()
+// one guard per field: a run of digits in one never counts in the other
+let nameGuard = createNameGuard()
+let sizeGuard = createNameGuard()
 
 const isOpen = computed({
 	get: () => props.modelValue,
@@ -124,22 +147,28 @@ watch(
 	(open) => {
 		if (!open) return
 		name.value = ""
+		size.value = ""
 		group.value = ""
 		cents.value = 0
 		openedAt = Date.now()
-		guard = createNameGuard()
+		nameGuard = createNameGuard()
+		sizeGuard = createNameGuard()
 	},
 	{ immediate: true },
 )
 
-function onNameKey(event) {
+function guardKey(guard, field, event) {
 	const result = guard.key(event, event.target.value)
 	if (result.prevent) event.preventDefault()
 	if (result.text !== null) {
 		event.target.value = result.text
-		name.value = result.text
+		field.value = result.text
 	}
 }
+
+// the refs go through these: the template would unwrap them
+const onNameKey = (event) => guardKey(nameGuard, name, event)
+const onSizeKey = (event) => guardKey(sizeGuard, size, event)
 
 function press(key) {
 	cents.value = pressPrice(cents.value, key, props.maxPriceCents)
@@ -148,8 +177,10 @@ function press(key) {
 function save() {
 	if (!ready.value || Date.now() - openedAt < TAP_GUARD_MS) return
 	const form = props.mode === "form"
+	const typedSize = form && props.sizeMax > 0 ? size.value.trim() : ""
 	emit("save", {
 		name: form ? name.value.trim() : "",
+		...(typedSize ? { size: typedSize } : {}),
 		group: form ? group.value : "",
 		cents: cents.value,
 	})

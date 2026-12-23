@@ -67,6 +67,8 @@ const ACTIONS = {
 	group_not_allowed: ["field", "This category cannot be added at the register."],
 	bad_price: ["field", BAD_PRICE],
 	price_too_high: ["field", BAD_PRICE],
+	bad_size: ["field", "Write a valid size, or leave it empty."],
+	name_too_long: ["field", "The name and the size are too long together. Make them shorter."],
 	needs_price_owner: ["stop", PENDING_PRICE],
 	pending_price: ["stop", PENDING_PRICE],
 	disabled: ["stop", "This product is turned off. Tell the owner."],

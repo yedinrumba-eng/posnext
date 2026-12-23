@@ -55,6 +55,10 @@ export const useQuickItemStore = defineStore("quickItem", () => {
 				max_price_cents: result.max_price_cents,
 				uom: typeof result.uom === "string" ? result.uom : "",
 			}
+			// without it there is no size box: an older server would drop the size (spec 086h)
+			if (Number.isInteger(result.size_max) && result.size_max > 0) {
+				setup.value.size_max = result.size_max
+			}
 		} catch (error) {
 			// The register stays as it was. A 4xx (no such method, not allowed) is an answer;
 			// no network, a timeout, 429 or a server that is down are not
@@ -72,12 +76,13 @@ export const useQuickItemStore = defineStore("quickItem", () => {
 		limited(() => call(`${METHODS}.${method}`, { pos_profile: profile, ...params }))
 
 	const lookup = (barcode) => post("lookup_quick_item", { barcode })
-	const create = (barcode, itemName, itemGroup, cents) =>
+	const create = (barcode, itemName, itemGroup, cents, itemSize = "") =>
 		post("create_quick_item", {
 			barcode,
 			item_name: itemName,
 			item_group: itemGroup,
 			price_cents: cents,
+			...(itemSize ? { item_size: itemSize } : {}),
 		})
 	const price = (itemCode, cents) =>
 		post("price_quick_item", { item_code: itemCode, price_cents: cents })
@@ -177,7 +182,7 @@ export function createQuickItemFlow({ store, queue, isOffline, isBlocked, warn, 
 		open.value = true
 	}
 
-	async function saveQuickItem({ name, group, cents }) {
+	async function saveQuickItem({ name, size, group, cents }) {
 		if (busy || !open.value) return
 		if (isOffline()) {
 			warn(__(NO_INTERNET))
@@ -191,7 +196,7 @@ export function createQuickItemFlow({ store, queue, isOffline, isBlocked, warn, 
 		const result =
 			mode.value === "price"
 				? await store.price(found.value.item_code, cents)
-				: await store.create(scanned, name, group, cents)
+				: await store.create(scanned, name, group, cents, size)
 		busy = false
 		if (mine !== generation) return
 		saving.value = false

@@ -659,6 +659,7 @@
 				:groups="quickItem.setup.groups"
 				:max-price-cents="quickItem.setup.max_price_cents"
 				:uom="quickItem.setup.uom"
+				:size-max="quickItem.setup.size_max"
 				:currency="shiftStore.profileCurrency"
 				:saving="quickItemSaving"
 				:error-text="quickItemErrorText"
