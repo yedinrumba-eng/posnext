@@ -65,4 +65,18 @@ describe("the register asks for ID before the payment", () => {
 		expect(cart).toContain(":is-age-restricted=")
 		expect(cart).toContain(":minimum-age=")
 	})
+
+	it("G6 the window is wired to the flow, and the list is loaded, polled and watched", () => {
+		const dialog = block("<AgeCheckDialog", "/>")
+		expect(dialog).toContain('@confirm="confirmAge"')
+		expect(dialog).toContain('@remove="removeRestricted"')
+		expect(dialog).toContain(":app-order=")
+		expect(sale).toMatch(
+			/watch\(\s*\(\) => shiftStore\.profileName,\s*\(profile\) => ageCheck\.load\(profile/,
+		)
+		expect(body("tick")).toContain("ageCheck.poll(")
+		expect(sale).toMatch(
+			/watch\(\s*\(\) => ageRestrictedLines\.value\.length > 0,\s*dropStaleClaim,\s*\{ flush: "sync" \}/,
+		)
+	})
 })

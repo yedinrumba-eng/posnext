@@ -1197,18 +1197,13 @@ const {
 	confirm: confirmAge,
 	remove: removeRestricted,
 	close: closeAgeCheck,
+	dropStaleClaim,
 } = ageCheckFlow;
 const ageRestrictedLines = computed(() =>
 	cartStore.invoiceItems.filter((line) => ageCheck.isRestricted(line))
 );
 // no restricted line left: the confirmation goes with it, before anything else is added
-watch(
-	() => ageRestrictedLines.value.length > 0,
-	(restricted) => {
-		if (!restricted) cartStore.setAgeClaim(null);
-	},
-	{ flush: "sync" }
-);
+watch(() => ageRestrictedLines.value.length > 0, dropStaleClaim, { flush: "sync" });
 // a load lost without network is asked again when the connection is back
 watch(
 	() => offlineStore.isOffline,

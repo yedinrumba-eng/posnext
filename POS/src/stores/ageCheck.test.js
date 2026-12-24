@@ -221,6 +221,71 @@ describe("age check store", () => {
 		await loading
 		expect(store.setup).toEqual({ ...ON, minimum_age: 18 })
 	})
+
+	it("R6 poll sends nothing while a request is pending, per profile, and a failure frees it", async () => {
+		const answers = []
+		const hold = () =>
+			callGet.mockImplementationOnce(
+				() =>
+					new Promise((resolve, reject) => {
+						answers.push({ resolve, reject })
+					}),
+			)
+		const later = () => vi.setSystemTime(Date.now() + 600001)
+		const store = await loaded()
+
+		later()
+		hold()
+		const first = store.poll(false)
+		await store.poll(false)
+		expect(callGet).toHaveBeenCalledTimes(2)
+
+		// another profile asks at once, and the old answer does not free its request
+		hold()
+		const loading = store.load("P2", false)
+		expect(callGet).toHaveBeenCalledTimes(3)
+		answers[0].resolve(ON)
+		await first
+		await store.poll(false)
+		expect(callGet).toHaveBeenCalledTimes(3)
+
+		// a request that fails frees the flag
+		answers[1].reject(new TypeError("Failed to fetch"))
+		await loading
+		callGet.mockResolvedValueOnce(ON)
+		await store.poll(false)
+		expect(callGet).toHaveBeenCalledTimes(4)
+	})
+
+	it("R7 a request older than 60 s does not block, and its late answer does not win", async () => {
+		const answers = []
+		const hold = () =>
+			callGet.mockImplementationOnce(
+				() =>
+					new Promise((resolve) => {
+						answers.push(resolve)
+					}),
+			)
+		const store = await loaded()
+
+		vi.setSystemTime(START + 600001)
+		hold()
+		const lost = store.poll(false)
+		vi.setSystemTime(START + 660001)
+		await store.poll(false)
+		expect(callGet).toHaveBeenCalledTimes(2)
+
+		vi.setSystemTime(START + 660002)
+		hold()
+		const next = store.poll(false)
+		expect(callGet).toHaveBeenCalledTimes(3)
+		answers[1]({ ...ON, minimum_age: 18 })
+		await next
+		answers[0](ON)
+		await lost
+		expect(store.setup.minimum_age).toBe(18)
+		expect(JSON.parse(memory.get(COPY)).minimum_age).toBe(18)
+	})
 })
 
 describe("age check flow", () => {
@@ -338,5 +403,54 @@ describe("age check flow", () => {
 		expect(h.flow.stopCompletion()).toBe(false)
 		expect(h.closePayment).toHaveBeenCalledTimes(1)
 		expect(h.flow.open.value).toBe(false)
+	})
+
+	it("L7 confirming after the key was turned off opens the payment and stores nothing", async () => {
+		const h = await make([beer])
+		h.flow.requestPayment()
+		callGet.mockResolvedValueOnce({ enabled: false })
+		await h.store.load("P1", false)
+		h.flow.confirm()
+		expect(h.cart.setAgeClaim).not.toHaveBeenCalled()
+		expect(h.cart.ageClaim).toBe(null)
+		expect(h.flow.open.value).toBe(false)
+		expect(h.openPayment).toHaveBeenCalledTimes(1)
+
+		// an emptied cart has nothing to charge
+		const empty = await make([beer])
+		empty.flow.requestPayment()
+		empty.cart.invoiceItems.splice(0)
+		empty.flow.confirm()
+		expect(empty.cart.setAgeClaim).not.toHaveBeenCalled()
+		expect(empty.flow.open.value).toBe(false)
+		expect(empty.openPayment).not.toHaveBeenCalled()
+	})
+
+	it("L8 a removal that fails closes the window, shows its error and opens no payment", async () => {
+		const h = await make([beer, bread])
+		h.cart.removeItem.mockImplementation(() => {
+			throw new Error("removal failed")
+		})
+		h.flow.requestPayment()
+		expect(() => h.flow.remove()).toThrow("removal failed")
+		expect(h.flow.open.value).toBe(false)
+		expect(h.openPayment).not.toHaveBeenCalled()
+	})
+
+	it("L9 the confirmation goes away with the last restricted line, so the next one asks", async () => {
+		const h = await make([beer, bread])
+		h.flow.requestPayment()
+		h.flow.confirm()
+		h.flow.dropStaleClaim()
+		expect(h.cart.ageClaim).not.toBe(null)
+
+		h.cart.invoiceItems.splice(0, 1)
+		h.flow.dropStaleClaim()
+		expect(h.cart.ageClaim).toBe(null)
+
+		h.cart.invoiceItems.push({ ...beer })
+		h.flow.requestPayment()
+		expect(h.flow.open.value).toBe(true)
+		expect(h.openPayment).toHaveBeenCalledTimes(1)
 	})
 })
