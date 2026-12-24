@@ -45,10 +45,8 @@ describe("scanned items are never left behind", () => {
 			expect(body(sale, name).trimStart(), name).toMatch(/^if \(scansPending\(\)\) return;/)
 		}
 		for (const name of ["handleCustomerSelected", "handleErrorRetry"]) {
-			expect(body(sale, name), name).toContain(
-				"if (!scansPending()) uiStore.showPaymentDialog = true;",
-			)
-			expect(body(sale, name).split("uiStore.showPaymentDialog = true;"), name).toHaveLength(2)
+			expect(body(sale, name), name).toContain("if (!scansPending()) requestPayment();")
+			expect(body(sale, name), name).not.toContain("uiStore.showPaymentDialog = true;")
 		}
 		const scansPending = body(sale, "scansPending")
 		expect(scansPending).toContain("scanQueue.pending === 0")
