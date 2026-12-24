@@ -379,6 +379,8 @@
 								:customer="cartStore.customer"
 								:subtotal="cartStore.subtotal"
 								:allow-return="posSettingsStore.allowReturn"
+								:is-age-restricted="ageCheck.isRestricted"
+								:minimum-age="ageCheck.setup.minimum_age"
 								:tax-amount="cartStore.totalTax"
 								:discount-amount="cartStore.totalDiscount"
 								:grand-total="cartStore.grandTotal"
@@ -648,6 +650,17 @@
 				:item="optionsItem"
 				:groups="optionsGroups"
 				@confirm="handleOptionsConfirmed"
+			/>
+
+			<!-- ID check before the payment (spec 090b) -->
+			<AgeCheckDialog
+				:model-value="ageCheckOpen"
+				:minimum-age="ageCheck.setup.minimum_age"
+				:items="ageRestrictedLines"
+				:app-order="Boolean(cartStore.appOrder)"
+				@update:model-value="(open) => open || closeAgeCheck()"
+				@confirm="confirmAge"
+				@remove="removeRestricted"
 			/>
 
 			<!-- New product at the register (spec 086b) -->
@@ -1137,6 +1150,8 @@ import { useItemOptionsStore } from "@/stores/itemOptions";
 import ItemOptionsDialog from "@/components/sale/ItemOptionsDialog.vue";
 import QuickItemDialog from "@/components/sale/QuickItemDialog.vue";
 import { createQuickItemFlow, useQuickItemStore } from "@/stores/quickItem";
+import AgeCheckDialog from "@/components/sale/AgeCheckDialog.vue";
+import { createAgeCheckFlow, useAgeCheckStore } from "@/stores/ageCheck";
 import { isWindowOpen } from "@/utils/scanCatcher";
 import { offlineKitchenRows, serverKitchenRows } from "@/utils/kitchenOrder";
 import { useCashierSwitch } from "@/composables/useCashierSwitch";
@@ -1158,11 +1173,48 @@ watch(
 	(profile) => quickItem.load(profile),
 	{ immediate: true }
 );
+// Age restricted products (spec 090b): the list is kept for each POS Profile
+const ageCheck = useAgeCheckStore();
+watch(
+	() => shiftStore.profileName,
+	(profile) => ageCheck.load(profile, offlineStore.isOffline),
+	{ immediate: true }
+);
+const ageCheckFlow = createAgeCheckFlow({
+	store: ageCheck,
+	cart: cartStore,
+	currentUser: () => session.user,
+	now: Date.now,
+	openPayment,
+	closePayment: () => {
+		uiStore.showPaymentDialog = false;
+	},
+});
+const {
+	open: ageCheckOpen,
+	requestPayment,
+	stopCompletion,
+	confirm: confirmAge,
+	remove: removeRestricted,
+	close: closeAgeCheck,
+} = ageCheckFlow;
+const ageRestrictedLines = computed(() =>
+	cartStore.invoiceItems.filter((line) => ageCheck.isRestricted(line))
+);
+// no restricted line left: the confirmation goes with it, before anything else is added
+watch(
+	() => ageRestrictedLines.value.length > 0,
+	(restricted) => {
+		if (!restricted) cartStore.setAgeClaim(null);
+	},
+	{ flush: "sync" }
+);
 // a load lost without network is asked again when the connection is back
 watch(
 	() => offlineStore.isOffline,
 	(offline) => {
 		if (!offline) quickItem.retry();
+		if (!offline) ageCheck.poll(offline);
 	}
 );
 const draftsStore = usePOSDraftsStore();
@@ -1345,6 +1397,7 @@ async function tick() {
 	await kitchenBand.poll(cartStore.posOpeningShift, offlineStore.isOffline);
 	await appOrders.poll(offlineStore.isOffline);
 	await itemOptions.poll(offlineStore.isOffline);
+	await ageCheck.poll(offlineStore.isOffline);
 }
 
 // Local calendar day as YYYY-MM-DD (spec 031a4)
@@ -1996,7 +2049,8 @@ const scanQueue = createScanQueue({
 		uiStore.showBatchSerialDialog ||
 		uiStore.showPaymentDialog ||
 		optionsDialogOpen.value ||
-		quickItemOpen.value,
+		quickItemOpen.value ||
+		ageCheckOpen.value,
 });
 
 // A missing code becomes a new product (spec 086b)
@@ -2012,6 +2066,7 @@ const quickItemFlow = createQuickItemFlow({
 		uiStore.showBatchSerialDialog ||
 		uiStore.showPaymentDialog ||
 		optionsDialogOpen.value ||
+		ageCheckOpen.value ||
 		isWindowOpen(),
 	warn: showWarning,
 	refresh: (itemCode) => itemStore.addFreshItem(itemCode),
@@ -2217,7 +2272,7 @@ function handleCustomerSelected(selectedCustomer) {
 
 		if (pendingPaymentAfterCustomer.value) {
 			pendingPaymentAfterCustomer.value = false;
-			if (!scansPending()) uiStore.showPaymentDialog = true;
+			if (!scansPending()) requestPayment();
 		}
 	} else {
 		cartStore.setCustomer(null);
@@ -2251,6 +2306,11 @@ function handleProceedToPayment() {
 		return;
 	}
 
+	requestPayment();
+}
+
+// The only place that opens the payment window: `requestPayment` asks for ID first (spec 090b)
+function openPayment() {
 	uiStore.showPaymentDialog = true;
 }
 
@@ -2272,7 +2332,7 @@ async function handleErrorRetry() {
 	uiStore.clearError();
 	if (uiStore.errorRetryAction === "payment") {
 		setTimeout(() => {
-			if (!scansPending()) uiStore.showPaymentDialog = true;
+			if (!scansPending()) requestPayment();
 		}, 300);
 	} else if (uiStore.errorRetryAction === "sync") {
 		await offlineStore.loadPendingInvoices();
@@ -2285,6 +2345,7 @@ async function handleErrorRetry() {
 async function handlePaymentCompleted(paymentData) {
 	const releaseScans = scanQueue.hold();
 	try {
+		if (stopCompletion()) return;
 		cartStore.setKitchenOrderType(paymentData.kitchen_order_type ?? null);
 		const customerValue = cartStore.customer?.name || cartStore.customer;
 		if (!customerValue && !shiftStore.profileCustomer) {
@@ -2344,6 +2405,11 @@ async function handlePaymentCompleted(paymentData) {
 				if (Number.isInteger(cartStore.appOrder.lines_rev)) {
 					invoiceData.bodega_lines_rev = cartStore.appOrder.lines_rev;
 				}
+			}
+
+			// Age check: the confirmation travels with the queued sale (spec 090b)
+			if (cartStore.ageClaim && cartStore.targetDoctype === "Sales Invoice") {
+				invoiceData.korvex_age_claim = JSON.stringify(cartStore.ageClaim);
 			}
 
 			await offlineStore.saveInvoiceOffline(invoiceData);
@@ -2599,6 +2665,7 @@ async function handleLoadDraft(draft) {
 		cartStore.setAppOrder(null);
 		appOrders.missing = [];
 		cartStore.invoiceItems = draftData.items;
+		cartStore.setAgeClaim(null);
 		cartStore.setCustomer(draftData.customer);
 		cartStore.currentDraftId = draft.draft_id; // Set current draft ID
 

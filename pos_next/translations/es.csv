@@ -1530,3 +1530,8 @@
 "Write a valid size, or leave it empty.","Escribe un tamaño válido o déjalo vacío.",""
 "The name and the size are too long together. Make them shorter.","El nombre y el tamaño juntos son muy largos. Acórtalos.",""
 "Suggested. Compare with the label.","Sugerido: compáralo con la etiqueta.",""
+"Check ID: {0}+","Verifica la identificación: {0}+",""
+"This sale has products for customers {0} or older. Ask for ID even if the customer looks older.","Esta venta lleva productos para clientes de {0} años o más. Pide la identificación aunque el cliente se vea mayor.",""
+"I saw the ID, {0}+","Vi la identificación, {0}+",""
+"No ID: remove the alcohol","Sin identificación: quitar el alcohol",""
+"No ID: do not charge","Sin identificación: no cobrar",""

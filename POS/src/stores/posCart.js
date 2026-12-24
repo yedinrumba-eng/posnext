@@ -110,6 +110,7 @@ export const usePOSCartStore = defineStore("posCart", () => {
 		recalculateItem,
 		rebuildIncrementalCache,
 		saveDraft,
+		ageClaim,
 	} = useInvoice()
 
 	const offersStore = usePOSOffersStore()
@@ -264,6 +265,11 @@ export const usePOSCartStore = defineStore("posCart", () => {
 
 	function setAppOrder(value) {
 		appOrder.value = value
+	}
+
+	// Age check of this sale (spec 090b)
+	function setAgeClaim(value) {
+		ageClaim.value = value
 	}
 
 	async function submitInvoice() {
@@ -1776,6 +1782,8 @@ export const usePOSCartStore = defineStore("posCart", () => {
 		setKitchenOrderType,
 		appOrder,
 		setAppOrder,
+		ageClaim,
+		setAgeClaim,
 
 		// Utilities
 		cancelPendingOfferProcessing: () => {

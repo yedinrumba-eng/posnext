@@ -747,6 +747,14 @@
 									>
 										{{ itemLabel(item.item_name) }}
 									</h4>
+									<!-- Age Badge -->
+									<span
+										v-if="isAgeRestricted(item)"
+										data-test="age-badge"
+										class="inline-flex items-center px-1.5 py-0.5 bg-amber-500 text-white rounded-full text-[9px] font-bold flex-shrink-0"
+									>
+										{{ minimumAge }}+
+									</span>
 									<!-- Free Item Badge -->
 									<span
 										v-if="item.free_qty && item.free_qty > 0"
@@ -1267,6 +1275,9 @@ const props = defineProps({
 		default: () => [],
 	},
 	allowReturn: { type: Boolean, default: false },
+	// Age restricted products (spec 090b): the line shows the age, it is not a button
+	isAgeRestricted: { type: Function, default: () => false },
+	minimumAge: { type: Number, default: 0 },
 });
 
 /**

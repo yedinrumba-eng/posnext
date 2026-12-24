@@ -26,6 +26,7 @@ export function useInvoice() {
 	const posOpeningShift = ref(null) // POS Opening Shift name
 	const additionalDiscount = ref(0)
 	const couponCode = ref(null)
+	const ageClaim = ref(null) // {user, at} once the cashier saw the ID (spec 090b)
 	const taxRules = ref([]) // Tax rules from POS Profile
 	const taxInclusive = ref(false) // Tax inclusive setting from POS Settings
 	const roundingMethod = ref(DEFAULT_ROUNDING_METHOD) // System Settings.rounding_method of the site
@@ -770,6 +771,11 @@ export function useInvoice() {
 				}
 			}
 
+			// Age check (spec 090b): the server records it on the invoice
+			if (targetDoctype === "Sales Invoice" && ageClaim.value) {
+				invoiceData.korvex_age_claim = JSON.stringify(ageClaim.value)
+			}
+
 			// Add sales_team if provided
 			if (rawSalesTeam && rawSalesTeam.length > 0) {
 				invoiceData.sales_team = rawSalesTeam.map((member) => ({
@@ -914,6 +920,7 @@ export function useInvoice() {
 		payments.value = []
 		additionalDiscount.value = 0
 		couponCode.value = null
+		ageClaim.value = null
 
 		// Reset incremental cache
 		_cachedSubtotal.value = 0
@@ -941,6 +948,7 @@ export function useInvoice() {
 		payments.value = []
 		additionalDiscount.value = 0
 		couponCode.value = null
+		ageClaim.value = null
 
 		// Reset incremental cache
 		_cachedSubtotal.value = 0
@@ -1048,6 +1056,7 @@ export function useInvoice() {
 		posOpeningShift,
 		additionalDiscount,
 		couponCode,
+		ageClaim,
 		taxRules,
 		taxInclusive,
 		roundingMethod,
