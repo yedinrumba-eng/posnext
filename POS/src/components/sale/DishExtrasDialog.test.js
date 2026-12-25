@@ -288,4 +288,52 @@ describe("ItemOptionsDialog: extras and details", () => {
 		expect(w.emitted("confirm")[0]).toEqual([{ side: "rice" }])
 		expect(w.emitted("confirm")[0]).toHaveLength(1)
 	})
+
+	it("D9: the characters left show from 20 down", async () => {
+		const w = mountDialog()
+		const left = () => w.find('[data-test="options-left"]')
+		expect(left().exists()).toBe(false)
+		await w.find("input").setValue("a".repeat(59))
+		expect(left().exists()).toBe(false)
+		await w.find("input").setValue("a".repeat(60))
+		expect(left().text()).toBe("20")
+		await w.find("input").setValue("a".repeat(200))
+		expect(left().text()).toBe("0")
+	})
+
+	it("D10: Enter closes the keyboard and nothing else, in a box that does not zoom", async () => {
+		const w = mountDialog()
+		const input = w.find("input")
+		expect(input.attributes("enterkeyhint")).toBe("done")
+		expect(input.classes()).toContain("text-lg")
+		const blur = vi.spyOn(input.element, "blur")
+		await input.trigger("keydown", { key: "Enter" })
+		await input.trigger("keyup", { key: "Enter" })
+		expect(blur).toHaveBeenCalledTimes(1)
+		expect(w.emitted("confirm")).toBeUndefined()
+	})
+
+	it("D11: a big main button and marks that stand out in the last step only", async () => {
+		const w = mountDialog()
+		const classes = main(w).attributes("class")
+		expect(classes).toContain("text-xl")
+		expect(classes).toContain("font-semibold")
+		for (const label of ["Extra A", "Toasted"]) {
+			expect(option(w, label).classes()).toContain("border-gray-500")
+			await tap(w, label)
+			for (const name of ["bg-blue-200", "ring-2", "ring-inset", "ring-blue-700"]) {
+				expect(option(w, label).classes()).toContain(name)
+			}
+		}
+		const choices = mountDialog({ groups: [SIDE] })
+		expect(option(choices, "Rice").classes()).toContain("border-gray-400")
+	})
+
+	it("D12: screen readers get the two labels apart and the top line announced", () => {
+		const w = mountDialog({
+			lastStep: { extras: [], details: [{ label: "Toasted", alt_label: "Tostado" }] },
+		})
+		expect(option(w, "Toasted").text()).toMatch(/Toasted\s+Tostado/)
+		expect(w.find('[aria-live="polite"]').exists()).toBe(true)
+	})
 })

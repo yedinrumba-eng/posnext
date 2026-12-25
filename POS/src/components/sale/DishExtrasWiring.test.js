@@ -159,6 +159,37 @@ describe("dish extras wiring", () => {
 		}
 	})
 
+	it("W10: the page uses the tested rules of the window, the stock and the copy of the extras", () => {
+		const confirmed = pageFunction("handleOptionsConfirmed")
+		expect(confirmed).toMatch(/windowAnswer\(/)
+		expect(confirmed).not.toMatch(/\.filter\(/)
+
+		// one stock rule for a loose product and for an extra
+		for (const name of ["handleItemSelected", "extraItem"]) {
+			expect(pageFunction(name), name).toMatch(/blockedByStock\(/)
+		}
+		expect(pageFunction("handleItemSelected")).not.toMatch(/actualQty/)
+
+		expect(sale).toMatch(/extraCache\(\{/)
+		expect(sale).toMatch(/\.keepListed\(\)/)
+		expect(sale).toMatch(/getCacheStats\(\)\.then\(/)
+	})
+
+	it("W11: a slow item cache never delays the next round", () => {
+		const tick = pageFunction("tick")
+		expect(tick).toMatch(/extraCopies\.read\(\)/)
+		expect(tick).not.toMatch(/await extraCopies\.read\(\)/)
+	})
+
+	it("W12: a dish without a list leaves the cart button rule early", () => {
+		const fn = pageFunction("opensOptions")
+		const listed = fn.indexOf("detailsFor(")
+		expect(listed).toBeGreaterThanOrEqual(0)
+		expect(listed).toBeLessThan(fn.indexOf("lineLastStep("))
+		expect(fn).toMatch(/listed \?/)
+		expect(pageFunction("extraItem")).toMatch(/allItemsByCode\.value\.get\(/)
+	})
+
 	it("W8: no screen of the extras renders HTML from data", () => {
 		const window = read("components/sale/ItemOptionsDialog.vue")
 		expect(window).toContain("options-done")

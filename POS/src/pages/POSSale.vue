@@ -1152,11 +1152,14 @@ import { lineKey } from "@/utils/itemOptions";
 import { choiceFields } from "@/utils/itemOptions";
 import {
 	addonFields,
+	blockedByStock,
+	extraCache,
 	extrasOf,
 	lineStep,
 	noteRoom,
 	opensWindow,
 	readAddons,
+	windowAnswer,
 } from "@/utils/dishExtras";
 import { useItemOptionsStore } from "@/stores/itemOptions";
 import ItemOptionsDialog from "@/components/sale/ItemOptionsDialog.vue";
@@ -1405,37 +1408,44 @@ async function tick() {
 	await appOrders.poll(offlineStore.isOffline);
 	await itemOptions.poll(offlineStore.isOffline);
 	await ageCheck.poll(offlineStore.isOffline);
-	await cacheExtraItems();
+	// Not awaited: a slow item cache must not delay the next round
+	extraCopies.read();
 }
 
-// Extras that are not on screen, read from the local cache so the window never waits (spec 085b)
+// The configured extras, kept here so the window never waits (spec 085b)
 const cachedExtras = reactive(new Map());
-
-async function cacheExtraItems() {
-	for (const code of new Set(Object.values(itemOptions.extras).flat())) {
-		if (itemStore.allItems.some((entry) => entry.item_code === code)) continue;
-		try {
-			const found = await offlineWorker.searchCachedItems(code, 20);
-			const item = found?.find((entry) => entry.item_code === code);
-			if (item) cachedExtras.set(code, item);
-			else cachedExtras.delete(code);
-		} catch (error) {
-			log.warn("Dish extras: could not read the item cache", error);
-		}
-	}
-}
+const allItemsByCode = computed(
+	() => new Map(itemStore.allItems.map((item) => [item.item_code, item]))
+);
+const extraCopies = extraCache({
+	items: cachedExtras,
+	codes: () => [...new Set(Object.values(itemOptions.extras).flat())],
+	listed: (code) => allItemsByCode.value.get(code),
+	stamp: () => offlineWorker.getCacheStats().then((stats) => stats?.lastSync),
+	search: (code) => offlineWorker.searchCachedItems(code, 20),
+	warn: (error) => log.warn("Dish extras: could not read the item cache", error),
+});
+// Copy what is on screen as soon as it is there: the list may reload without it
+watch([allItemsByCode, () => itemOptions.extras], () => extraCopies.keepListed(), {
+	immediate: true,
+});
 
 // An extra the register can sell with one tap: it has a price and asks for nothing else (D-085.15)
 function extraItem(code) {
-	const item =
-		itemStore.allItems.find((entry) => entry.item_code === code) ?? cachedExtras.get(code);
+	const item = allItemsByCode.value.get(code) ?? cachedExtras.get(code);
 	if (
 		!item ||
 		!(Number(item.price_list_rate) > 0) ||
 		item.has_variants ||
 		item.has_batch_no ||
 		item.has_serial_no ||
-		needsWeightPrompt(posSettingsStore.kioskMode, item)
+		needsWeightPrompt(posSettingsStore.kioskMode, item) ||
+		blockedByStock(
+			item,
+			settingsStore.shouldEnforceStockValidation(),
+			// what is left on screen, when the register tracks it; else what the cached row says
+			stockStore.server.has(code) ? stockStore.getDisplayStock(code) : undefined
+		)
 	) {
 		return null;
 	}
@@ -1470,11 +1480,11 @@ function lineLastStep(line, step) {
 
 // Whether tapping a cart line opens the window: the cart shows its empty button only then
 function opensOptions(line) {
-	return opensWindow(
-		cartStore.appOrder,
-		itemOptions.groupsFor(line?.item_code),
-		lineLastStep(line, lastStepFor(line?.item_code))
-	);
+	const code = line?.item_code;
+	// Asked on every paint of the cart: a dish without a list has no last step to build
+	const listed = itemOptions.extrasFor(code).length > 0 || itemOptions.detailsFor(code) !== null;
+	const step = listed ? lineLastStep(line, lastStepFor(code)) : null;
+	return opensWindow(cartStore.appOrder, itemOptions.groupsFor(code), step);
 }
 
 // Local calendar day as YYYY-MM-DD (spec 031a4)
@@ -2202,26 +2212,18 @@ function handleWeightConfirmed(weight) {
 // `addons` comes only when the window had a last step
 function handleOptionsConfirmed(picks, addons) {
 	const fields = choiceFields(optionsGroups.value, picks);
-	const lastStep = addons ? optionsLastStep.value : null;
-	let extraItems = null;
-	if (lastStep) {
-		// Exactly what the window showed and was marked
-		extraItems = lastStep.extras
-			.filter((extra) => addons.extras.includes(extra.code))
-			.map((extra) => extra.item);
-		const config = {
-			extras: extraItems.map((item) => item.item_code),
-			details: lastStep.details ?? [],
-		};
-		Object.assign(fields, addonFields(addons, config, noteRoom(fields.korvex_choices_text)));
-	}
+	const { extraItems, config, kept } = windowAnswer(
+		optionsLastStep.value,
+		addons,
+		optionsTarget.value ? optionsItem.value : null
+	);
+	// The window asked: what was marked. It did not: the line keeps what it had
+	Object.assign(
+		fields,
+		config ? addonFields(addons, config, noteRoom(fields.korvex_choices_text)) : kept
+	);
 	if (optionsTarget.value) {
 		const { item_code, uom, key } = optionsTarget.value;
-		if (!lastStep) {
-			// The window did not ask: the extras and the detail of the line stay as they were
-			const { korvex_addons, korvex_line_note } = optionsItem.value;
-			Object.assign(fields, { korvex_addons, korvex_line_note });
-		}
 		cartStore.changeItemChoices(item_code, uom, key, fields, extraItems);
 		return;
 	}
@@ -2263,31 +2265,20 @@ function handleItemSelected(item, autoAdd = false) {
 		weightDialogOpen.value = true;
 		return;
 	}
-	// Check stock availability first (before any dialogs)
-	// Skip validation for batch/serial items - they have their own validation in the dialog
-	// Product Bundles have calculated stock based on component availability
-	if (
-		settingsStore.shouldEnforceStockValidation() &&
-		(item.is_stock_item || item.is_bundle) &&
-		!item.has_serial_no &&
-		!item.has_batch_no
-	) {
-		const actualQty = Math.floor(item.actual_qty ?? item.stock_qty ?? 0);
-
-		if (actualQty <= 0) {
-			showError(
-				item.is_bundle
-					? __(
-							'"{0}" cannot be added to cart. Bundle is out of stock. Allow Negative Stock is disabled.',
-							[item.item_name]
-					  )
-					: __(
-							'"{0}" cannot be added to cart. Item is out of stock. Allow Negative Stock is disabled.',
-							[item.item_name]
-					  )
-			);
-			return;
-		}
+	// Check stock availability first (before any dialogs); the extras follow the same rule
+	if (blockedByStock(item, settingsStore.shouldEnforceStockValidation())) {
+		showError(
+			item.is_bundle
+				? __(
+						'"{0}" cannot be added to cart. Bundle is out of stock. Allow Negative Stock is disabled.',
+						[item.item_name]
+				  )
+				: __(
+						'"{0}" cannot be added to cart. Item is out of stock. Allow Negative Stock is disabled.',
+						[item.item_name]
+				  )
+		);
+		return;
 	}
 
 	// Dish options: ask first, nothing enters the cart until the last tap (spec 083b)

@@ -171,6 +171,83 @@ export function opensWindow(appOrder, groups, lastStep) {
 	return !appOrder && (groups.length > 0 || Boolean(lastStep))
 }
 
+// What OK in the window means. `lastStep` is what it showed, `addons` what was marked (undefined
+// when it did not ask) and `line` the cart line being corrected (null for a new dish).
+// `config` is null when it did not ask: then `kept` are the fields the line keeps
+export function windowAnswer(lastStep, addons, line) {
+	if (!lastStep || !addons) {
+		const kept = line
+			? { korvex_addons: line.korvex_addons, korvex_line_note: line.korvex_line_note }
+			: {}
+		return { extraItems: null, config: null, kept }
+	}
+	// Exactly what the window showed and was marked
+	const extraItems = lastStep.extras
+		.filter((extra) => addons.extras.includes(extra.code))
+		.map((extra) => extra.item)
+	const config = {
+		extras: extraItems.map((item) => item.item_code),
+		details: lastStep.details ?? [],
+	}
+	return { extraItems, config, kept: {} }
+}
+
+// The stock rule of a tap, for a loose product and for an extra: the site checks stock, the item
+// has stock and none is left. Batch and serial items check it in their own dialog; the stock of a
+// bundle comes from its components
+export function blockedByStock(item, enforced, quantity = item?.actual_qty ?? item?.stock_qty ?? 0) {
+	return Boolean(
+		enforced &&
+			(item.is_stock_item || item.is_bundle) &&
+			!item.has_serial_no &&
+			!item.has_batch_no &&
+			Math.floor(quantity) <= 0,
+	)
+}
+
+// The register's own copy of the configured extras, so the window never waits (D-085.15).
+// `items` is the copy, `codes` the configured extras, `listed` the row on screen if any,
+// `stamp` when the item cache was last written and `search` a read of that cache.
+// A copy is never dropped: a list that reloads without the extra does not take it away
+export function extraCache({ items, codes, listed, stamp, search, warn }) {
+	const readAt = new Map()
+	let reading = false
+
+	function keepListed() {
+		for (const code of codes()) {
+			const item = listed(code)
+			if (item) items.set(code, item)
+		}
+	}
+
+	async function read() {
+		if (reading) return
+		reading = true
+		try {
+			keepListed()
+			const wanted = codes().filter((code) => !listed(code))
+			if (wanted.length === 0) return
+			// NaN never equals the stamp of a read: without a stamp, read again
+			const now = await stamp().catch(() => NaN)
+			for (const code of wanted) {
+				if (items.has(code) && readAt.get(code) === now) continue
+				try {
+					const found = await search(code)
+					const item = found?.find((entry) => entry.item_code === code)
+					if (item) items.set(code, item)
+					readAt.set(code, now)
+				} catch (error) {
+					warn(error)
+				}
+			}
+		} finally {
+			reading = false
+		}
+	}
+
+	return { keepListed, read }
+}
+
 // The extra of a returned dish: its quantity follows the dish, up to what was sold. Its mark
 // follows only when the mark of the dish changed, so what the cashier took out stays out
 export function returnExtraState(dish, extra, markChanged) {

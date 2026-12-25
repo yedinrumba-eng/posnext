@@ -11,7 +11,7 @@
 					<span class="flex-shrink-0 text-base text-gray-700">{{ __("Step {0} of {1}", [step + 1, totalSteps]) }}</span>
 				</div>
 
-				<p class="mb-3 h-[4.5rem] sm:h-12 flex-shrink-0 text-base font-semibold leading-6 text-blue-800">{{ summaryText }}</p>
+				<p aria-live="polite" class="mb-3 h-[4.5rem] sm:h-12 flex-shrink-0 text-base font-semibold leading-6 text-blue-800">{{ summaryText }}</p>
 
 				<div v-if="group" data-test="options-grid" class="grid auto-rows-max grid-cols-2 content-start gap-2 overflow-y-auto sm:grid-cols-3" :class="lastStep ? 'min-h-0 flex-1' : 'options-grid'" :style="gridStyle">
 					<button
@@ -56,23 +56,27 @@
 							>
 								<span v-if="markedDetails.includes(detail.label)" aria-hidden="true">✓ </span>
 								<span>{{ labelPair(detail).main }}</span>
+								<!-- kept by the compiler: a screen reader must not join the two labels -->
+								{{ " " }}
 								<span v-if="labelPair(detail).sub" class="ms-1 text-sm font-normal text-gray-700">{{ labelPair(detail).sub }}</span>
 							</button>
 						</div>
 						<input
 							type="text"
-							class="mt-2 h-11 w-full rounded-lg border border-gray-400 px-3 text-base"
+							class="mt-2 h-11 w-full rounded-lg border border-gray-400 px-3 text-lg"
+							enterkeyhint="done"
 							:value="typed"
 							:placeholder="__('Details (no names or phone numbers)')"
 							:aria-label="__('Details (no names or phone numbers)')"
 							@input="onType"
 							@keydown.enter.prevent.stop
-							@keyup.enter.prevent.stop
+							@keyup.enter.prevent.stop="$event.target.blur()"
 						/>
+						<p v-if="charsLeft <= 20" data-test="options-left" class="mt-1 text-end text-base text-gray-700">{{ charsLeft }}</p>
 					</template>
 				</div>
 
-				<Button v-if="lastStep" data-test="options-done" class="mt-3 w-full flex-shrink-0 !h-14 text-base" :class="{ invisible: !onLast }" variant="solid" :disabled="!onLast" @click="done">{{ doneLabel }}</Button>
+				<Button v-if="lastStep" data-test="options-done" class="mt-3 w-full flex-shrink-0 !h-14 !text-xl !font-semibold" :class="{ invisible: !onLast }" variant="solid" :disabled="!onLast" @click="done">{{ doneLabel }}</Button>
 
 				<div class="mt-3 flex flex-shrink-0 gap-2">
 					<Button class="flex-1 !h-14 text-base" variant="subtle" :disabled="step === 0" @click="back">{{ __("Back") }}</Button>
@@ -157,13 +161,17 @@ const typedRoom = computed(() => {
 	const used = noteLength(markedDetails.value)
 	return Math.max(0, room.value - used - (used ? 2 : 0))
 })
+// Shown when few are left, so a cut is never silent
+const charsLeft = computed(() => Math.max(0, typedRoom.value - typed.value.length))
 
 function fits(label) {
 	return noteLength([...markedDetails.value, label, typed.value]) <= room.value
 }
 
 function markedClass(marked) {
-	return marked ? "border-blue-600 bg-blue-100 text-blue-900" : "border-gray-400 bg-white text-gray-800"
+	return marked
+		? "border-blue-600 bg-blue-200 text-blue-900 ring-2 ring-inset ring-blue-700"
+		: "border-gray-500 bg-white text-gray-800"
 }
 
 watch(
