@@ -114,7 +114,12 @@ describe("extraCache", () => {
 	it("R6: never two reads at once", async () => {
 		const { state, search, cache } = register()
 		let release
-		search.mockImplementationOnce(() => new Promise((resolve) => (release = resolve)))
+		search.mockImplementationOnce(
+			() =>
+				new Promise((resolve) => {
+					release = resolve
+				}),
+		)
 		const first = cache.read()
 		await vi.waitFor(() => expect(search).toHaveBeenCalledTimes(1))
 		state.stamp = 2

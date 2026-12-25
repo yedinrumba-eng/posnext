@@ -228,7 +228,7 @@ export function extraCache({ items, codes, listed, stamp, search, warn }) {
 			const wanted = codes().filter((code) => !listed(code))
 			if (wanted.length === 0) return
 			// NaN never equals the stamp of a read: without a stamp, read again
-			const now = await stamp().catch(() => NaN)
+			const now = await stamp().catch(() => Number.NaN)
 			for (const code of wanted) {
 				if (items.has(code) && readAt.get(code) === now) continue
 				try {
