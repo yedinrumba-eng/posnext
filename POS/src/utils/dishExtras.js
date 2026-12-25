@@ -134,6 +134,52 @@ export function cartBlocks(lines) {
 	return blocks
 }
 
+// The last step of a cart line being corrected: what the register offers (`step`, may be null)
+// plus what the line already has, so correcting never loses it. `listed` and `details` come from
+// the list of the dish, `block` are its extra lines and `saved` is what readAddons gave
+export function lineStep(step, { listed, details, block, saved }) {
+	// The list asks nothing: no step, and the line keeps its fields
+	if (listed.length === 0 && details === null) return null
+
+	const offered = new Map((step?.extras ?? []).map((extra) => [extra.code, extra]))
+	for (const line of block) {
+		offered.set(line.item_code, {
+			code: line.item_code,
+			name: line.item_name,
+			price: Number(line.price_list_rate || line.rate) || 0,
+			item: line,
+		})
+	}
+	// The order of the list, then what is not in it
+	const extras = [
+		...listed.filter((code) => offered.has(code)),
+		...[...offered.keys()].filter((code) => !listed.includes(code)),
+	].map((code) => offered.get(code))
+
+	const labels = (details ?? []).map((detail) => detail.label)
+	const gone = saved.details
+		.filter((label) => !labels.includes(label))
+		.map((label) => ({ label, alt_label: "" }))
+	let kept = details === null ? null : [...details, ...gone]
+	if (kept === null && (gone.length > 0 || saved.typed)) kept = gone
+
+	return extras.length === 0 && kept === null ? null : { extras, details: kept }
+}
+
+// Whether tapping a cart line opens the options window (D-085.17: never for an app order)
+export function opensWindow(appOrder, groups, lastStep) {
+	return !appOrder && (groups.length > 0 || Boolean(lastStep))
+}
+
+// The extra of a returned dish: its quantity follows the dish, up to what was sold. Its mark
+// follows only when the mark of the dish changed, so what the cashier took out stays out
+export function returnExtraState(dish, extra, markChanged) {
+	return {
+		selected: markChanged ? dish.selected : extra.selected,
+		return_qty: Math.max(1, Math.min(dish.return_qty, extra.quantity)),
+	}
+}
+
 // The extras whose quantity is not the one of their dish (D-085.13)
 export function quantityFixes(lines) {
 	return cartBlocks(lines).flatMap(({ item, extras }) =>

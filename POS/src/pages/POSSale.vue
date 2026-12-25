@@ -381,6 +381,7 @@
 								:allow-return="posSettingsStore.allowReturn"
 								:is-age-restricted="ageCheck.isRestricted"
 								:minimum-age="ageCheck.setup.minimum_age"
+								:opens-options="opensOptions"
 								:tax-amount="cartStore.totalTax"
 								:discount-amount="cartStore.totalDiscount"
 								:grand-total="cartStore.grandTotal"
@@ -649,6 +650,9 @@
 				v-model="optionsDialogOpen"
 				:item="optionsItem"
 				:groups="optionsGroups"
+				:last-step="optionsLastStep"
+				:initial="optionsInitial"
+				:currency="shiftStore.profileCurrency"
 				@confirm="handleOptionsConfirmed"
 			/>
 
@@ -1123,7 +1127,7 @@ import { createScanQueue } from "@/utils/scanQueue";
 import { printInvoiceByName } from "@/utils/printInvoice";
 import { Button, Dialog, createResource } from "frappe-ui";
 import { call } from "@/utils/apiWrapper";
-import { computed, onMounted, onUnmounted, ref, watch } from "vue";
+import { computed, onMounted, onUnmounted, reactive, ref, watch } from "vue";
 import { useToast } from "@/composables/useToast";
 import { usePermissions } from "@/composables/usePermissions";
 import { canOpenManagementItem } from "@/utils/managementMenu";
@@ -1146,6 +1150,14 @@ import { registerPriceMatches } from "@/utils/appOrders";
 import { createAppOrderCharger } from "@/utils/appOrderCharge";
 import { lineKey } from "@/utils/itemOptions";
 import { choiceFields } from "@/utils/itemOptions";
+import {
+	addonFields,
+	extrasOf,
+	lineStep,
+	noteRoom,
+	opensWindow,
+	readAddons,
+} from "@/utils/dishExtras";
 import { useItemOptionsStore } from "@/stores/itemOptions";
 import ItemOptionsDialog from "@/components/sale/ItemOptionsDialog.vue";
 import QuickItemDialog from "@/components/sale/QuickItemDialog.vue";
@@ -1393,6 +1405,76 @@ async function tick() {
 	await appOrders.poll(offlineStore.isOffline);
 	await itemOptions.poll(offlineStore.isOffline);
 	await ageCheck.poll(offlineStore.isOffline);
+	await cacheExtraItems();
+}
+
+// Extras that are not on screen, read from the local cache so the window never waits (spec 085b)
+const cachedExtras = reactive(new Map());
+
+async function cacheExtraItems() {
+	for (const code of new Set(Object.values(itemOptions.extras).flat())) {
+		if (itemStore.allItems.some((entry) => entry.item_code === code)) continue;
+		try {
+			const found = await offlineWorker.searchCachedItems(code, 20);
+			const item = found?.find((entry) => entry.item_code === code);
+			if (item) cachedExtras.set(code, item);
+			else cachedExtras.delete(code);
+		} catch (error) {
+			log.warn("Dish extras: could not read the item cache", error);
+		}
+	}
+}
+
+// An extra the register can sell with one tap: it has a price and asks for nothing else (D-085.15)
+function extraItem(code) {
+	const item =
+		itemStore.allItems.find((entry) => entry.item_code === code) ?? cachedExtras.get(code);
+	if (
+		!item ||
+		!(Number(item.price_list_rate) > 0) ||
+		item.has_variants ||
+		item.has_batch_no ||
+		item.has_serial_no ||
+		needsWeightPrompt(posSettingsStore.kioskMode, item)
+	) {
+		return null;
+	}
+	return item;
+}
+
+// The last step of the options window, or null when the dish takes no extras and no detail
+function lastStepFor(code) {
+	const extras = itemOptions
+		.extrasFor(code)
+		.map((extraCode) => extraItem(extraCode))
+		.filter(Boolean)
+		.map((item) => ({
+			code: item.item_code,
+			name: item.item_name,
+			price: Number(item.price_list_rate),
+			item,
+		}));
+	const details = itemOptions.detailsFor(code);
+	return extras.length === 0 && details === null ? null : { extras, details };
+}
+
+// The last step of a cart line: the extras and the detail it already has are always offered
+function lineLastStep(line, step) {
+	return lineStep(step, {
+		listed: itemOptions.extrasFor(line?.item_code),
+		details: itemOptions.detailsFor(line?.item_code),
+		block: extrasOf(cartStore.invoiceItems, line),
+		saved: readAddons(line),
+	});
+}
+
+// Whether tapping a cart line opens the window: the cart shows its empty button only then
+function opensOptions(line) {
+	return opensWindow(
+		cartStore.appOrder,
+		itemOptions.groupsFor(line?.item_code),
+		lineLastStep(line, lastStepFor(line?.item_code))
+	);
 }
 
 // Local calendar day as YYYY-MM-DD (spec 031a4)
@@ -2024,6 +2106,8 @@ const optionsDialogOpen = ref(false);
 const optionsItem = ref(null);
 const optionsGroups = ref([]);
 const optionsTarget = ref(null);
+const optionsLastStep = ref(null);
+const optionsInitial = ref(null);
 
 // Scanned codes wait here and enter the cart one at a time (spec 073g)
 const scanQueue = createScanQueue({
@@ -2115,18 +2199,36 @@ function handleWeightConfirmed(weight) {
 	}
 }
 
-function handleOptionsConfirmed(picks) {
+// `addons` comes only when the window had a last step
+function handleOptionsConfirmed(picks, addons) {
 	const fields = choiceFields(optionsGroups.value, picks);
+	const lastStep = addons ? optionsLastStep.value : null;
+	let extraItems = null;
+	if (lastStep) {
+		// Exactly what the window showed and was marked
+		extraItems = lastStep.extras
+			.filter((extra) => addons.extras.includes(extra.code))
+			.map((extra) => extra.item);
+		const config = {
+			extras: extraItems.map((item) => item.item_code),
+			details: lastStep.details ?? [],
+		};
+		Object.assign(fields, addonFields(addons, config, noteRoom(fields.korvex_choices_text)));
+	}
 	if (optionsTarget.value) {
 		const { item_code, uom, key } = optionsTarget.value;
-		cartStore.changeItemChoices(item_code, uom, key, fields);
+		if (!lastStep) {
+			// The window did not ask: the extras and the detail of the line stay as they were
+			const { korvex_addons, korvex_line_note } = optionsItem.value;
+			Object.assign(fields, { korvex_addons, korvex_line_note });
+		}
+		cartStore.changeItemChoices(item_code, uom, key, fields, extraItems);
 		return;
 	}
 	try {
-		cartStore.addItem(
+		cartStore.addDish(
 			{ ...optionsItem.value, ...fields },
-			1,
-			false,
+			extraItems ?? [],
 			shiftStore.currentProfile
 		);
 	} catch (error) {
@@ -2141,9 +2243,16 @@ function handleOptionsConfirmed(picks) {
 // Tap on the choice under a cart line: the same window, from step 1 (D-083b.4)
 function handleChangeOptions(line) {
 	const groups = itemOptions.groupsFor(line?.item_code);
-	if (groups.length === 0 || cartStore.appOrder) return;
+	const lastStep = lineLastStep(line, lastStepFor(line?.item_code));
+	if (!opensWindow(cartStore.appOrder, groups, lastStep)) return;
 	optionsItem.value = line;
 	optionsGroups.value = groups;
+	optionsLastStep.value = lastStep;
+	// What is marked is what the line has under it
+	optionsInitial.value = {
+		...readAddons(line),
+		extras: extrasOf(cartStore.invoiceItems, line).map((extra) => extra.item_code),
+	};
 	optionsTarget.value = { item_code: line.item_code, uom: line.uom, key: lineKey(line) };
 	optionsDialogOpen.value = true;
 }
@@ -2182,14 +2291,17 @@ function handleItemSelected(item, autoAdd = false) {
 	}
 
 	// Dish options: ask first, nothing enters the cart until the last tap (spec 083b)
+	const lastStep = lastStepFor(item.item_code);
 	if (
-		itemOptions.groupsFor(item.item_code).length > 0 &&
+		(itemOptions.groupsFor(item.item_code).length > 0 || lastStep) &&
 		!item.has_variants &&
 		!item.has_batch_no &&
 		!item.has_serial_no
 	) {
 		optionsItem.value = item;
 		optionsGroups.value = itemOptions.groupsFor(item.item_code);
+		optionsLastStep.value = lastStep;
+		optionsInitial.value = null;
 		optionsTarget.value = null;
 		optionsDialogOpen.value = true;
 		return;

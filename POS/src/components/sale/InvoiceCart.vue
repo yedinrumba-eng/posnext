@@ -701,7 +701,7 @@
 
 			<div v-else class="flex flex-col gap-0.5 sm:gap-1">
 				<div
-					v-for="(item, index) in items"
+					v-for="({ item, extras }, index) in blocks"
 					:key="index"
 					@click="openEditDialog(item)"
 					class="bg-white border border-gray-200 rounded-md p-1.5 sm:p-2 hover:border-blue-300 hover:shadow-md transition-all duration-200 active:scale-[0.99] cursor-pointer group"
@@ -820,15 +820,21 @@
 								</button>
 							</div>
 
-							<!-- Dish options chosen at the register (spec 083b): tap to change -->
+							<!-- Dish options, extras and detail (specs 083b, 085b): tap to change -->
 							<button
-								v-if="item.korvex_choices_text"
+								v-if="hasDishOptions(item, extras)"
 								type="button"
 								@click.stop="$emit('change-options', item)"
 								class="min-h-[44px] w-full text-start text-sm text-blue-800 leading-tight mb-0.5 touch-manipulation"
 								:title="__('Tap to change')"
 							>
-								{{ choicesLabel(item.korvex_choices_text) }}
+								<span v-if="item.korvex_choices_text" class="block">{{ choicesLabel(item.korvex_choices_text) }}</span>
+								<span v-for="(extra, at) in extras" :key="at" class="flex justify-between gap-2">
+									<span>{{ itemLabel(extra.item_name) }} x{{ formatQuantity(extra.quantity) }}</span>
+									<span class="flex-shrink-0">{{ formatCurrency(extra.amount || extra.rate * extra.quantity) }}</span>
+								</span>
+								<span v-if="item.korvex_line_note" class="block">{{ item.korvex_line_note }}</span>
+								<span v-if="!item.korvex_choices_text && extras.length === 0 && !item.korvex_line_note" class="block">{{ __("Extras and details") }}</span>
 							</button>
 
 							<!-- Single Row: Quantity Counter, UOM, Price & Total -->
@@ -1194,6 +1200,7 @@ import { usePOSOffersStore } from "@/stores/posOffers";
 import { useCustomerSearchStore } from "@/stores/customerSearch";
 import { useAppOrdersStore } from "@/stores/appOrders";
 import { formatCurrency as formatCurrencyUtil } from "@/utils/currency";
+import { cartBlocks } from "@/utils/dishExtras";
 import { useFormatters } from "@/composables/useFormatters";
 import { isOffline } from "@/utils/offline";
 import { offlineWorker } from "@/utils/offline/workerClient";
@@ -1278,7 +1285,18 @@ const props = defineProps({
 	// Age restricted products (spec 090b): the line shows the age, it is not a button
 	isAgeRestricted: { type: Function, default: () => false },
 	minimumAge: { type: Number, default: 0 },
+	// Whether tapping a line opens the options window (spec 085b): the rule of the page
+	opensOptions: { type: Function, default: () => false },
 });
+
+// One card per dish: its linked extras are listed inside it (spec 085b)
+const blocks = computed(() => cartBlocks(props.items));
+
+// What the line has is always shown; the empty button only when tapping it opens the window
+function hasDishOptions(item, extras) {
+	if (item.korvex_choices_text || extras.length > 0 || item.korvex_line_note) return true;
+	return props.opensOptions(item);
+}
 
 /**
  * ============================================================================

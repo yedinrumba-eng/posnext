@@ -109,8 +109,11 @@ describe("ItemOptionsDialog: extras and details", () => {
 	})
 
 	it("D2: two extras and one detail give one confirm, with the sum on screen", async () => {
-		const w = mountDialog()
+		// not the default currency: the prices and the sum follow the one of the register
+		const w = mountDialog({ currency: "EUR" })
 		expect(w.text()).not.toMatch(/Extras: /)
+		expect(option(w, "Extra A").text()).toContain("€ 2.00")
+		expect(option(w, "Extra B").text()).toContain("€ 1.50")
 
 		await tap(w, "Extra A")
 		expect(marked(w, "Extra A")).toBe(true)
@@ -119,13 +122,13 @@ describe("ItemOptionsDialog: extras and details", () => {
 		await tap(w, "Extra B")
 		await tap(w, "Toasted")
 		expect(marked(w, "Toasted")).toBe(true)
-		expect(w.text()).toMatch(/Extras: [^0-9]*3\.50/)
+		expect(w.text()).toContain("Extras: € 3.50")
 		expect(w.emitted("confirm")).toBeUndefined()
 
 		// a second tap takes the mark away
 		await tap(w, "Extra B")
 		expect(marked(w, "Extra B")).toBe(false)
-		expect(w.text()).toMatch(/Extras: [^0-9]*2\.00/)
+		expect(w.text()).toContain("Extras: € 2.00")
 		await tap(w, "Extra B")
 
 		await press(main(w))

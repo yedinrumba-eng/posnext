@@ -8,10 +8,13 @@ import {
 	cartBlocks,
 	cleanTyped,
 	extrasOf,
+	lineStep,
 	normalizeExtras,
 	noteRoom,
+	opensWindow,
 	quantityFixes,
 	readAddons,
+	returnExtraState,
 	wireFields,
 } from "./dishExtras"
 import { lineKey } from "./itemOptions"
@@ -206,5 +209,96 @@ describe("dish extras rules", () => {
 		).toStrictEqual({ korvex_line_note: "Toasted" })
 		expect(wireFields(loose)).toStrictEqual({})
 		expect(wireFields({ item_code: "DISH-A", korvex_line_note: "" })).toStrictEqual({})
+	})
+
+	const cartExtra = (item_code, price) => ({
+		...linked(item_code, "DISH-A"),
+		item_name: item_code,
+		price_list_rate: price,
+		rate: price,
+	})
+	const offer = (code, price) => ({ code, name: code, price, item: { item_code: code } })
+
+	it("A9: correcting a line offers every extra it already has, and the key matches the block", () => {
+		// EXTRA-B has no price in the register now, EXTRA-C left the list
+		const block = [cartExtra("EXTRA-C", 3), cartExtra("EXTRA-B", 1.5)]
+		const offeredA = offer("EXTRA-A", 2)
+		const step = lineStep(
+			{ extras: [offeredA], details: null },
+			{ listed: ["EXTRA-B", "EXTRA-A"], details: null, block, saved: NOTHING },
+		)
+
+		expect(step.details).toBeNull()
+		// the order of the list, then what is not in it
+		expect(step.extras.map((extra) => extra.code)).toEqual(["EXTRA-B", "EXTRA-A", "EXTRA-C"])
+		expect(step.extras.map((extra) => extra.price)).toEqual([1.5, 2, 3])
+		// the item of an extra the line has is the line itself
+		expect(step.extras[0].item).toBe(block[1])
+		expect(step.extras[1]).toBe(offeredA)
+		expect(step.extras[2].item).toBe(block[0])
+
+		// what stays marked is what the key says
+		const kept = step.extras.filter((extra) => extra.code !== "EXTRA-A")
+		const codes = kept.map((extra) => extra.code)
+		const fields = addonFields(
+			{ extras: codes, details: [], typed: "" },
+			{ extras: codes, details: [] },
+			80,
+		)
+		expect(readAddons(fields).extras).toEqual(kept.map((extra) => extra.item.item_code))
+
+		// nothing offerable any more, but the list still asks: the block is offered alone
+		const alone = lineStep(null, { listed: ["EXTRA-B"], details: null, block: [block[1]], saved: NOTHING })
+		expect(alone.extras.map((extra) => extra.code)).toEqual(["EXTRA-B"])
+	})
+
+	it("A10: a detail that left the list stays offered, and a list that asks nothing gives no step", () => {
+		const toasted = { label: "Toasted", alt_label: "" }
+		const saved = { extras: [], details: ["Toasted", "Old detail"], typed: "crispy" }
+		const step = lineStep(
+			{ extras: [], details: [toasted] },
+			{ listed: [], details: [toasted], block: [], saved },
+		)
+		expect(step.details).toEqual([toasted, { label: "Old detail", alt_label: "" }])
+
+		// the dish takes no detail any more but its extras are still listed: the detail is kept
+		const gone = lineStep(null, { listed: ["EXTRA-A"], details: null, block: [], saved })
+		expect(gone.details.map((detail) => detail.label)).toEqual(["Toasted", "Old detail"])
+		const typedOnly = lineStep(null, {
+			listed: ["EXTRA-A"],
+			details: null,
+			block: [],
+			saved: { ...NOTHING, typed: "crispy" },
+		})
+		expect(typedOnly).toEqual({ extras: [], details: [] })
+
+		// the list asks nothing: no step, the line keeps its fields
+		const block = [cartExtra("EXTRA-A", 2)]
+		expect(lineStep(null, { listed: [], details: null, block, saved })).toBeNull()
+		// nothing to offer and nothing on the line
+		expect(lineStep(null, { listed: ["EXTRA-A"], details: null, block: [], saved: NOTHING })).toBeNull()
+	})
+
+	it("A11: in a return the quantity of the dish never marks an extra again", () => {
+		const dish = { selected: true, return_qty: 2 }
+		const takenOut = { selected: false, return_qty: 1, quantity: 3 }
+
+		expect(returnExtraState(dish, takenOut, false)).toEqual({ selected: false, return_qty: 2 })
+		// the mark of the dish changed: the extra follows it
+		expect(returnExtraState(dish, takenOut, true)).toEqual({ selected: true, return_qty: 2 })
+		expect(
+			returnExtraState({ selected: false, return_qty: 2 }, { ...takenOut, selected: true }, true),
+		).toEqual({ selected: false, return_qty: 2 })
+		// never above what was sold, never below 1
+		expect(returnExtraState({ selected: true, return_qty: 5 }, takenOut, false).return_qty).toBe(3)
+		expect(returnExtraState({ selected: true, return_qty: 0 }, takenOut, false).return_qty).toBe(1)
+	})
+
+	it("A12: the window opens only when there is something to ask, never for an app order", () => {
+		const step = { extras: [], details: [] }
+		expect(opensWindow(null, [], null)).toBe(false)
+		expect(opensWindow(null, [{ id: "side" }], null)).toBe(true)
+		expect(opensWindow(null, [], step)).toBe(true)
+		expect(opensWindow({ order_id: "A" }, [{ id: "side" }], step)).toBe(false)
 	})
 })

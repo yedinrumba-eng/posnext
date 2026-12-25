@@ -203,6 +203,7 @@
 												type="checkbox"
 												v-model="item.selected"
 												@click.stop
+												@change="syncReturnExtras(item)"
 												class="h-5 w-5 text-blue-600 rounded focus:ring-2 focus:ring-blue-500 cursor-pointer"
 											/>
 
@@ -215,6 +216,7 @@
 													{{ item.item_code }}
 												</p>
 												<p v-if="item.korvex_choices_text" class="text-xs text-gray-700 mt-1">{{ choicesLabel(item.korvex_choices_text) }}</p>
+												<p v-if="item.korvex_line_note" class="text-xs text-gray-700 mt-1">{{ item.korvex_line_note }}</p>
 												<p v-if="item.already_returned > 0" class="text-xs text-amber-600 mt-1">
 													{{ __('⚠️ {0} already returned', [item.already_returned]) }}
 												</p>
@@ -274,6 +276,7 @@
 													type="checkbox"
 													v-model="item.selected"
 													@click.stop
+													@change="syncReturnExtras(item)"
 													class="h-5 w-5 mt-1 text-blue-600 rounded-md focus:ring-2 focus:ring-blue-500 cursor-pointer flex-shrink-0"
 												/>
 												<div class="flex-1 min-w-0 text-start">
@@ -284,6 +287,7 @@
 														{{ item.item_code }}
 													</p>
 													<p v-if="item.korvex_choices_text" class="text-xs text-gray-700 mt-1">{{ choicesLabel(item.korvex_choices_text) }}</p>
+													<p v-if="item.korvex_line_note" class="text-xs text-gray-700 mt-1">{{ item.korvex_line_note }}</p>
 													<p v-if="item.already_returned > 0" class="text-xs text-amber-600 mt-1">
 														{{ __('⚠️ {0} already returned', [item.already_returned]) }}
 													</p>
@@ -578,6 +582,7 @@ import { useToast } from "@/composables/useToast"
 import { getPaymentIcon } from "@/utils/payment"
 import { formatCurrency as formatCurrencyUtil } from "@/utils/currency"
 import { parseDateOnly } from "@/utils/dateOnly"
+import { extrasOf, returnExtraState } from "@/utils/dishExtras"
 import { getInvoiceStatusColor } from "@/utils/invoice"
 import { choicesLabel, itemLabel } from "@/utils/itemLabel"
 import { Button, Dialog, Input, createResource } from "frappe-ui"
@@ -948,6 +953,17 @@ function normalizeItemQuantity(item) {
 	const currentQuantity = Number(item.return_qty)
 	const validQuantity = Number.isFinite(currentQuantity) ? currentQuantity : 1
 	item.return_qty = Math.max(1, Math.min(validQuantity, maxQuantity || validQuantity))
+	syncReturnExtras(item, false)
+}
+
+// The extras of a dish follow its quantity, and its mark only when that mark changed; tapping
+// an extra never moves the dish (D-085.18)
+function syncReturnExtras(item, markChanged = true) {
+	for (const extra of extrasOf(returnItems.value, item)) {
+		const next = returnExtraState(item, extra, markChanged)
+		extra.selected = next.selected
+		extra.return_qty = next.return_qty
+	}
 }
 
 function validateSelectedItems() {
@@ -1022,6 +1038,8 @@ function selectAllFilteredItems() {
 		item.selected = true
 		item.return_qty = item.quantity
 	})
+	// After all are marked: the extra of a dish goes by the quantity of the dish
+	filteredReturnItems.value.forEach(item => syncReturnExtras(item))
 }
 
 function deselectAllItems() {
@@ -1033,6 +1051,7 @@ function toggleItemSelection(item) {
 	if (item.selected && item.return_qty === 0) {
 		item.return_qty = item.quantity
 	}
+	syncReturnExtras(item)
 }
 
 function handleKeyboardShortcuts(event) {
@@ -1055,12 +1074,14 @@ function incrementReturnQuantity(item) {
 	if (item.return_qty < item.quantity) {
 		item.return_qty++
 	}
+	syncReturnExtras(item, false)
 }
 
 function decrementReturnQuantity(item) {
 	if (item.return_qty > 1) {
 		item.return_qty--
 	}
+	syncReturnExtras(item, false)
 }
 
 async function handleCreateReturn() {

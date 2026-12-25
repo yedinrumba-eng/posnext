@@ -136,6 +136,29 @@ describe("dish extras wiring", () => {
 		expect(dialog.match(/<p v-if="item\.korvex_line_note"/g) || []).toHaveLength(2)
 	})
 
+	it("W9: correcting keeps the block, quantities keep the marks, and the button shares the rule", () => {
+		const change = pageFunction("handleChangeOptions")
+		expect(change).toMatch(/lineLastStep\(/)
+		expect(change).toMatch(/opensWindow\(/)
+		expect(change).toMatch(/extrasOf\(/)
+		expect(pageFunction("lineLastStep")).toMatch(/lineStep\(/)
+		expect(pageFunction("opensOptions")).toMatch(/opensWindow\(/)
+		expect(pageFunction("opensOptions")).toMatch(/lineLastStep\(/)
+		expect(sale).toMatch(/:opens-options="opensOptions"/)
+		expect(read("components/sale/InvoiceCart.vue")).toMatch(/opensOptions\(item\)/)
+
+		const dialog = read("components/sale/ReturnInvoiceDialog.vue")
+		expect(section(dialog, /function syncReturnExtras\(/, nextTopFunction)).toMatch(/returnExtraState\(/)
+		for (const name of [
+			"normalizeItemQuantity",
+			"incrementReturnQuantity",
+			"decrementReturnQuantity",
+		]) {
+			const fn = section(dialog, new RegExp(`function ${name}\\(`), nextTopFunction)
+			expect(fn, name).toMatch(/syncReturnExtras\(item, false\)/)
+		}
+	})
+
 	it("W8: no screen of the extras renders HTML from data", () => {
 		const window = read("components/sale/ItemOptionsDialog.vue")
 		expect(window).toContain("options-done")
