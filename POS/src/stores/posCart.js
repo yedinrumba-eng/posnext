@@ -1,6 +1,7 @@
 import { useInvoice } from "@/composables/useInvoice"
 import { usePOSOffersStore } from "@/stores/posOffers"
 import { usePOSSettingsStore } from "@/stores/posSettings"
+import { extrasOf } from "@/utils/dishExtras"
 import { parseError } from "@/utils/errorHandler"
 import { itemLabel } from "@/utils/itemLabel"
 import { findTwin, lineKey, matchesLine } from "@/utils/itemOptions"
@@ -98,6 +99,8 @@ export const usePOSCartStore = defineStore("posCart", () => {
 		addItem: addItemToInvoice,
 		removeItem,
 		updateItemQuantity,
+		settleExtras,
+		setDishExtras,
 		submitInvoice: baseSubmitInvoice,
 		clearCart: clearInvoiceCart,
 		loadTaxRules,
@@ -217,6 +220,16 @@ export const usePOSCartStore = defineStore("posCart", () => {
 
 		// Add item to cart - no toast notification for performance
 		addItemToInvoice(item, qty)
+	}
+
+	// One dish from the options window, with its extras under it (spec 085b)
+	function addDish(item, extraItems, currentProfile = null) {
+		// Throws on missing stock: then nothing enters
+		addItem(item, 1, false, currentProfile)
+		const line = findCartItem(item.item_code, item.uom || item.stock_uom, lineKey(item))
+		if (line && extraItems?.length && extrasOf(invoiceItems.value, line).length === 0) {
+			setDishExtras(line, extraItems)
+		}
 	}
 
 	function clearCart() {
@@ -1257,13 +1270,14 @@ export const usePOSCartStore = defineStore("posCart", () => {
 	}
 
 	/**
-	 * Remove an item from the cart
+	 * Remove an item from the cart, with its extras
 	 * @param {Object} cartItem - Item to remove
 	 */
 	function removeCartItem(cartItem) {
 		const index = invoiceItems.value.indexOf(cartItem)
 		if (index > -1) {
-			invoiceItems.value.splice(index, 1)
+			const extras = extrasOf(invoiceItems.value, cartItem)
+			invoiceItems.value.splice(index, 1 + extras.length)
 		}
 	}
 
@@ -1278,6 +1292,7 @@ export const usePOSCartStore = defineStore("posCart", () => {
 		targetItem.quantity += quantity
 		recalculateItem(targetItem)
 		removeCartItem(sourceItem)
+		settleExtras()
 		rebuildIncrementalCache()
 		return targetItem.quantity
 	}
@@ -1376,6 +1391,7 @@ export const usePOSCartStore = defineStore("posCart", () => {
 			if (updates.serial_no !== undefined) cartItem.serial_no = updates.serial_no
 
 			recalculateItem(cartItem)
+			settleExtras()
 			rebuildIncrementalCache()
 			showSuccess(__('{0} updated', [itemLabel(cartItem.item_name)]))
 			return true
@@ -1392,10 +1408,11 @@ export const usePOSCartStore = defineStore("posCart", () => {
 	 * @param {string} itemCode - Item code
 	 * @param {string|null} uom - UOM of the line
 	 * @param {string} key - Current signature of the line ("" = none)
-	 * @param {Object} fields - { korvex_choices, korvex_choices_text }
+	 * @param {Object} fields - { korvex_choices, korvex_choices_text, korvex_addons, korvex_line_note }
+	 * @param {Array|null} extraItems - Items of the extras of the dish; null leaves them as they are
 	 * @returns {boolean} false when the line is not in the cart
 	 */
-	function changeItemChoices(itemCode, uom, key, fields) {
+	function changeItemChoices(itemCode, uom, key, fields, extraItems = null) {
 		const cartItem = findCartItem(itemCode, uom, key)
 		if (!cartItem) return false
 		const nextKey = lineKey(fields)
@@ -1406,8 +1423,16 @@ export const usePOSCartStore = defineStore("posCart", () => {
 			mergeItems(cartItem, twin, cartItem.quantity)
 			return true
 		}
-		cartItem.korvex_choices = fields.korvex_choices
-		cartItem.korvex_choices_text = fields.korvex_choices_text
+		for (const name of [
+			"korvex_choices",
+			"korvex_choices_text",
+			"korvex_addons",
+			"korvex_line_note",
+		]) {
+			if (fields[name] === undefined) delete cartItem[name]
+			else cartItem[name] = fields[name]
+		}
+		if (extraItems !== null) setDishExtras(cartItem, extraItems)
 		return true
 	}
 
@@ -1747,6 +1772,7 @@ export const usePOSCartStore = defineStore("posCart", () => {
 
 		// Actions
 		addItem,
+		addDish,
 		removeItem,
 		updateItemQuantity,
 		clearCart,

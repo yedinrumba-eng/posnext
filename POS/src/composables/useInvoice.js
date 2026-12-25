@@ -1,5 +1,6 @@
 import { createResource } from "frappe-ui"
 import { computed, ref, toRaw } from "vue"
+import { extrasOf, quantityFixes, wireFields } from "@/utils/dishExtras"
 import { effectiveTaxRate, taxRulesFromResponse } from "@/utils/itemTax"
 import { ORDER_TYPES } from "@/utils/kitchenOrder"
 import { lineKey, matchesLine } from "@/utils/itemOptions"
@@ -175,14 +176,91 @@ export function useInvoice() {
 	})
 
 	// Actions
+	function buildLine(item, quantity) {
+		const line = {
+			item_code: item.item_code,
+			item_name: item.item_name,
+			rate: item.rate || item.price_list_rate || 0,
+			price_list_rate: item.price_list_rate || item.rate || 0,
+			quantity: quantity,
+			discount_amount: 0,
+			discount_percentage: 0,
+			tax_amount: 0,
+			amount: quantity * (item.rate || item.price_list_rate || 0),
+			stock_qty: item.stock_qty || 0,
+			image: item.image,
+			uom: item.uom || item.stock_uom,
+			stock_uom: item.stock_uom,
+			conversion_factor: item.conversion_factor || 1,
+			warehouse: item.warehouse,
+			actual_batch_qty: item.actual_batch_qty || 0,
+			has_batch_no: item.has_batch_no || 0,
+			has_serial_no: item.has_serial_no || 0,
+			batch_no: item.batch_no,
+			serial_no: item.serial_no,
+			item_uoms: item.item_uoms || [], // Available UOMs for this item
+			// Add item_group and brand for offer eligibility checking
+			item_group: item.item_group,
+			brand: item.brand,
+			// Per-item tax from the server (D28.13)
+			item_tax_rate: item.item_tax_rate || {},
+			item_tax_template: item.item_tax_template || "",
+			// SNAP/EBT eligibility from the server (S10.8b)
+			snap_eligible: item.snap_eligible ? 1 : 0,
+		}
+		// Dish options, extras and detail chosen at the register (specs 083b, 085b)
+		for (const field of [
+			"korvex_choices",
+			"korvex_choices_text",
+			"korvex_addons",
+			"korvex_line_note",
+			"korvex_extra_of",
+		]) {
+			if (typeof item[field] === "string") line[field] = item[field]
+		}
+		return line
+	}
+
+	// The quantity of an extra is always the one of its dish (D-085.13)
+	function settleExtras() {
+		const fixes = quantityFixes(invoiceItems.value)
+		for (const { line, quantity } of fixes) {
+			line.quantity = quantity
+			recalculateItem(line)
+		}
+		if (fixes.length > 0) rebuildIncrementalCache()
+	}
+
+	// Replaces the extras under a dish with one line per item of `extraItems`
+	function setDishExtras(line, extraItems) {
+		const old = new Set(extrasOf(invoiceItems.value, line))
+		const lines = invoiceItems.value.filter((i) => !old.has(i))
+		const at = lines.indexOf(line)
+		if (at < 0) return
+
+		const added = (extraItems ?? []).map((item) => {
+			const extra = buildLine(item, line.quantity)
+			extra.korvex_extra_of = line.item_code
+			recalculateItem(extra)
+			return extra
+		})
+		lines.splice(at + 1, 0, ...added)
+		invoiceItems.value = lines
+		rebuildIncrementalCache()
+	}
+
 	function addItem(item, quantity = 1) {
 		const itemUom = item.uom || item.stock_uom
-		const existingItem = invoiceItems.value.find(
-			(i) =>
-				i.item_code === item.item_code &&
-				i.uom === itemUom &&
-				lineKey(i) === lineKey(item),
-		)
+		// A linked extra is always appended: it belongs to the dish above it
+		const linked = typeof item.korvex_extra_of === "string" && item.korvex_extra_of !== ""
+		const existingItem = linked
+			? undefined
+			: invoiceItems.value.find(
+					(i) =>
+						i.item_code === item.item_code &&
+						i.uom === itemUom &&
+						lineKey(i) === lineKey(item),
+				)
 
 		if (existingItem) {
 			// Store old values before update for incremental cache adjustment
@@ -216,43 +294,9 @@ export function useInvoice() {
 			_cachedTotalTax.value += (existingItem.tax_amount || 0) - oldTax
 			_cachedTotalDiscount.value +=
 				(existingItem.discount_amount || 0) - oldDiscount
+			settleExtras()
 		} else {
-			const newItem = {
-				item_code: item.item_code,
-				item_name: item.item_name,
-				rate: item.rate || item.price_list_rate || 0,
-				price_list_rate: item.price_list_rate || item.rate || 0,
-				quantity: quantity,
-				discount_amount: 0,
-				discount_percentage: 0,
-				tax_amount: 0,
-				amount: quantity * (item.rate || item.price_list_rate || 0),
-				stock_qty: item.stock_qty || 0,
-				image: item.image,
-				uom: item.uom || item.stock_uom,
-				stock_uom: item.stock_uom,
-				conversion_factor: item.conversion_factor || 1,
-				warehouse: item.warehouse,
-				actual_batch_qty: item.actual_batch_qty || 0,
-				has_batch_no: item.has_batch_no || 0,
-				has_serial_no: item.has_serial_no || 0,
-				batch_no: item.batch_no,
-				serial_no: item.serial_no,
-				item_uoms: item.item_uoms || [], // Available UOMs for this item
-				// Add item_group and brand for offer eligibility checking
-				item_group: item.item_group,
-				brand: item.brand,
-				// Per-item tax from the server (D28.13)
-				item_tax_rate: item.item_tax_rate || {},
-				item_tax_template: item.item_tax_template || "",
-				// SNAP/EBT eligibility from the server (S10.8b)
-				snap_eligible: item.snap_eligible ? 1 : 0,
-			}
-			// Dish options chosen at the register (spec 083b)
-			if (lineKey(item) !== "") {
-				newItem.korvex_choices = item.korvex_choices
-				newItem.korvex_choices_text = item.korvex_choices_text
-			}
+			const newItem = buildLine(item, quantity)
 			invoiceItems.value.push(newItem)
 			// Recalculate the newly added item to apply taxes
 			recalculateItem(newItem)
@@ -274,27 +318,30 @@ export function useInvoice() {
 	 *                            If null, removes the first item matching item_code.
 	 */
 	function removeItem(itemCode, uom = null, key = null) {
-		const itemToRemove = invoiceItems.value.find((i) =>
+		const removed = invoiceItems.value.filter((i) =>
 			matchesLine(i, itemCode, uom, key),
 		)
+		// A dish leaves with its extras (D-085.14)
+		const gone = new Set(removed)
+		for (const line of removed) {
+			for (const extra of extrasOf(invoiceItems.value, line)) gone.add(extra)
+		}
 
-		if (itemToRemove) {
+		for (const line of gone) {
 			// Update cache incrementally (subtract removed item values)
 			// Use price_list_rate for subtotal (before discount)
-			const priceListRate = itemToRemove.price_list_rate || itemToRemove.rate
-			_cachedSubtotal.value -= itemToRemove.quantity * priceListRate
-			_cachedTotalTax.value -= itemToRemove.tax_amount || 0
-			_cachedTotalDiscount.value -= itemToRemove.discount_amount || 0
+			const priceListRate = line.price_list_rate || line.rate
+			_cachedSubtotal.value -= line.quantity * priceListRate
+			_cachedTotalTax.value -= line.tax_amount || 0
+			_cachedTotalDiscount.value -= line.discount_amount || 0
 
 			// Return serial numbers back to cache if item has serials
-			if (itemToRemove.serial_no && itemToRemove.has_serial_no) {
-				serialStore.returnSerials(itemCode, itemToRemove.serial_no)
+			if (line.serial_no && line.has_serial_no) {
+				serialStore.returnSerials(line.item_code, line.serial_no)
 			}
 		}
 
-		invoiceItems.value = invoiceItems.value.filter(
-			(i) => !matchesLine(i, itemCode, uom, key),
-		)
+		invoiceItems.value = invoiceItems.value.filter((i) => !gone.has(i))
 	}
 
 	/**
@@ -348,6 +395,7 @@ export function useInvoice() {
 			_cachedSubtotal.value += item.quantity * priceListRate - oldAmount
 			_cachedTotalTax.value += (item.tax_amount || 0) - oldTax
 			_cachedTotalDiscount.value += (item.discount_amount || 0) - oldDiscount
+			settleExtras()
 		}
 	}
 
@@ -678,7 +726,7 @@ export function useInvoice() {
 				discount_percentage: item.discount_percentage || 0,
 				discount_amount: item.discount_amount || 0,
 				// Dish options travel only when the line has them; the text is written by the server
-				...(lineKey(item) !== "" ? { korvex_choices: item.korvex_choices } : {}),
+				...(lineKey(item) !== "" ? { korvex_choices: item.korvex_choices, ...wireFields(item) } : {}),
 			})),
 			payments: rawPayments.map((p) => ({
 				mode_of_payment: p.mode_of_payment,
@@ -741,7 +789,7 @@ export function useInvoice() {
 					discount_percentage: item.discount_percentage || 0,
 					discount_amount: item.discount_amount || 0,
 					// Dish options travel only when the line has them; the text is written by the server
-					...(lineKey(item) !== "" ? { korvex_choices: item.korvex_choices } : {}),
+					...(lineKey(item) !== "" ? { korvex_choices: item.korvex_choices, ...wireFields(item) } : {}),
 				})),
 				payments: rawPayments.map((p) => ({
 					mode_of_payment: p.mode_of_payment,
@@ -1076,6 +1124,8 @@ export function useInvoice() {
 		updateItemQuantity,
 		updateItemRate,
 		updateItemDiscount,
+		settleExtras,
+		setDishExtras,
 		calculateDiscountAmount,
 		applyDiscount,
 		removeDiscount,

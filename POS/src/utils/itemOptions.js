@@ -4,9 +4,12 @@ function isText(value) {
 	return typeof value === "string" && value !== ""
 }
 
-// The signature of a cart line: the text of korvex_choices (ids only), or "" (D-083b.1)
+// The signature of a cart line: the text of korvex_choices (ids only), or "" (D-083b.1), plus
+// the extras and detail of the dish. A linked extra never mixes with a loose one (D-085.12)
 export function lineKey(item) {
-	return typeof item?.korvex_choices === "string" ? item.korvex_choices : ""
+	if (isText(item?.korvex_extra_of)) return `+${item.korvex_extra_of}`
+	const choices = typeof item?.korvex_choices === "string" ? item.korvex_choices : ""
+	return isText(item?.korvex_addons) ? `${choices}#${item.korvex_addons}` : choices
 }
 
 // Same code, same unit when given, and the same signature when a key is given (D-083b.2)
