@@ -131,7 +131,7 @@ describe("names in the register language", () => {
 	it("V3: each file of the table has exactly its calls to itemLabel", () => {
 		const EXPECTED = {
 			"components/sale/ItemsSelector.vue": 9,
-			"components/sale/InvoiceCart.vue": 3,
+			"components/sale/InvoiceCart.vue": 4,
 			"components/sale/EditItemDialog.vue": 4,
 			"components/sale/ReturnInvoiceDialog.vue": 4,
 			"components/sale/ItemSelectionDialog.vue": 3,
@@ -141,7 +141,7 @@ describe("names in the register language", () => {
 			"components/sale/PaymentDialog.vue": 1,
 			"components/sale/DraftInvoicesDialog.vue": 1,
 			"components/sale/OfflineInvoicesDialog.vue": 1,
-			"components/sale/ItemOptionsDialog.vue": 1,
+			"components/sale/ItemOptionsDialog.vue": 2,
 			"components/invoices/InvoiceManagement.vue": 1,
 			"stores/posCart.js": 1,
 		}
