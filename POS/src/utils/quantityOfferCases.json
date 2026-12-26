@@ -1,0 +1,226 @@
+[
+  {
+    "name": "V1: four units of one item, one group and one left over",
+    "offers": [
+      {"name": "OFFER-S", "size": 3, "price_cents": 200, "unit_cents": 79, "codes": ["CHIP-A", "CHIP-B", "CHIP-C"]}
+    ],
+    "lines": [
+      {"code": "CHIP-A", "qty": 4, "unit_cents": 79, "snap": true, "blocked": false}
+    ],
+    "expected_pieces": [
+      [
+        {"qty": 2, "unit_cents": 67, "offer": "OFFER-S"},
+        {"qty": 1, "unit_cents": 66, "offer": "OFFER-S"},
+        {"qty": 1, "unit_cents": 79, "offer": null}
+      ]
+    ],
+    "expected_saving_cents": 37
+  },
+  {
+    "name": "V2: five units, one group and two left over",
+    "offers": [
+      {"name": "OFFER-S", "size": 3, "price_cents": 200, "unit_cents": 79, "codes": ["CHIP-A", "CHIP-B", "CHIP-C"]}
+    ],
+    "lines": [
+      {"code": "CHIP-A", "qty": 5, "unit_cents": 79, "snap": true, "blocked": false}
+    ],
+    "expected_pieces": [
+      [
+        {"qty": 2, "unit_cents": 67, "offer": "OFFER-S"},
+        {"qty": 1, "unit_cents": 66, "offer": "OFFER-S"},
+        {"qty": 2, "unit_cents": 79, "offer": null}
+      ]
+    ],
+    "expected_saving_cents": 37
+  },
+  {
+    "name": "V3: six units, two groups and none left over",
+    "offers": [
+      {"name": "OFFER-S", "size": 3, "price_cents": 200, "unit_cents": 79, "codes": ["CHIP-A", "CHIP-B", "CHIP-C"]}
+    ],
+    "lines": [
+      {"code": "CHIP-A", "qty": 6, "unit_cents": 79, "snap": true, "blocked": false}
+    ],
+    "expected_pieces": [
+      [
+        {"qty": 4, "unit_cents": 67, "offer": "OFFER-S"},
+        {"qty": 2, "unit_cents": 66, "offer": "OFFER-S"}
+      ]
+    ],
+    "expected_saving_cents": 74
+  },
+  {
+    "name": "V4: seven units, two groups and one left over",
+    "offers": [
+      {"name": "OFFER-S", "size": 3, "price_cents": 200, "unit_cents": 79, "codes": ["CHIP-A", "CHIP-B", "CHIP-C"]}
+    ],
+    "lines": [
+      {"code": "CHIP-A", "qty": 7, "unit_cents": 79, "snap": true, "blocked": false}
+    ],
+    "expected_pieces": [
+      [
+        {"qty": 4, "unit_cents": 67, "offer": "OFFER-S"},
+        {"qty": 2, "unit_cents": 66, "offer": "OFFER-S"},
+        {"qty": 1, "unit_cents": 79, "offer": null}
+      ]
+    ],
+    "expected_saving_cents": 74
+  },
+  {
+    "name": "V5: seven units in a group of six",
+    "offers": [
+      {"name": "OFFER-C", "size": 6, "price_cents": 1300, "unit_cents": 250, "codes": ["BEER-A", "BEER-B"]}
+    ],
+    "lines": [
+      {"code": "BEER-A", "qty": 7, "unit_cents": 250, "snap": false, "blocked": false}
+    ],
+    "expected_pieces": [
+      [
+        {"qty": 4, "unit_cents": 217, "offer": "OFFER-C"},
+        {"qty": 2, "unit_cents": 216, "offer": "OFFER-C"},
+        {"qty": 1, "unit_cents": 250, "offer": null}
+      ]
+    ],
+    "expected_saving_cents": 200
+  },
+  {
+    "name": "V6: twenty four units, four groups of six",
+    "offers": [
+      {"name": "OFFER-C", "size": 6, "price_cents": 1300, "unit_cents": 250, "codes": ["BEER-A", "BEER-B"]}
+    ],
+    "lines": [
+      {"code": "BEER-A", "qty": 24, "unit_cents": 250, "snap": false, "blocked": false}
+    ],
+    "expected_pieces": [
+      [
+        {"qty": 16, "unit_cents": 217, "offer": "OFFER-C"},
+        {"qty": 8, "unit_cents": 216, "offer": "OFFER-C"}
+      ]
+    ],
+    "expected_saving_cents": 800
+  },
+  {
+    "name": "V7: three different items make one group",
+    "offers": [
+      {"name": "OFFER-S", "size": 3, "price_cents": 200, "unit_cents": 79, "codes": ["CHIP-A", "CHIP-B", "CHIP-C"]}
+    ],
+    "lines": [
+      {"code": "CHIP-A", "qty": 1, "unit_cents": 79, "snap": true, "blocked": false},
+      {"code": "CHIP-B", "qty": 1, "unit_cents": 79, "snap": true, "blocked": false},
+      {"code": "CHIP-C", "qty": 1, "unit_cents": 79, "snap": true, "blocked": false}
+    ],
+    "expected_pieces": [
+      [{"qty": 1, "unit_cents": 67, "offer": "OFFER-S"}],
+      [{"qty": 1, "unit_cents": 67, "offer": "OFFER-S"}],
+      [{"qty": 1, "unit_cents": 66, "offer": "OFFER-S"}]
+    ],
+    "expected_saving_cents": 37
+  },
+  {
+    "name": "V8: three and three of two items make one group of six",
+    "offers": [
+      {"name": "OFFER-C", "size": 6, "price_cents": 1300, "unit_cents": 250, "codes": ["BEER-A", "BEER-B"]}
+    ],
+    "lines": [
+      {"code": "BEER-A", "qty": 3, "unit_cents": 250, "snap": false, "blocked": false},
+      {"code": "BEER-B", "qty": 3, "unit_cents": 250, "snap": false, "blocked": false}
+    ],
+    "expected_pieces": [
+      [{"qty": 3, "unit_cents": 217, "offer": "OFFER-C"}],
+      [
+        {"qty": 1, "unit_cents": 217, "offer": "OFFER-C"},
+        {"qty": 2, "unit_cents": 216, "offer": "OFFER-C"}
+      ]
+    ],
+    "expected_saving_cents": 200
+  },
+  {
+    "name": "V9: two offers in one cart with an unrelated item between them",
+    "offers": [
+      {"name": "OFFER-S", "size": 3, "price_cents": 200, "unit_cents": 79, "codes": ["CHIP-A", "CHIP-B", "CHIP-C"]},
+      {"name": "OFFER-C", "size": 6, "price_cents": 1300, "unit_cents": 250, "codes": ["BEER-A", "BEER-B"]}
+    ],
+    "lines": [
+      {"code": "CHIP-A", "qty": 3, "unit_cents": 79, "snap": true, "blocked": false},
+      {"code": "OTHER-A", "qty": 1, "unit_cents": 125, "snap": true, "blocked": false},
+      {"code": "BEER-A", "qty": 6, "unit_cents": 250, "snap": false, "blocked": false}
+    ],
+    "expected_pieces": [
+      [
+        {"qty": 2, "unit_cents": 67, "offer": "OFFER-S"},
+        {"qty": 1, "unit_cents": 66, "offer": "OFFER-S"}
+      ],
+      null,
+      [
+        {"qty": 4, "unit_cents": 217, "offer": "OFFER-C"},
+        {"qty": 2, "unit_cents": 216, "offer": "OFFER-C"}
+      ]
+    ],
+    "expected_saving_cents": 237
+  },
+  {
+    "name": "V10: two units with EBT and one without never share a group",
+    "offers": [
+      {"name": "OFFER-S", "size": 3, "price_cents": 200, "unit_cents": 79, "codes": ["CHIP-A", "CHIP-B", "CHIP-C"]}
+    ],
+    "lines": [
+      {"code": "CHIP-A", "qty": 2, "unit_cents": 79, "snap": true, "blocked": false},
+      {"code": "CHIP-B", "qty": 1, "unit_cents": 79, "snap": false, "blocked": false}
+    ],
+    "expected_pieces": [null, null],
+    "expected_saving_cents": 0
+  },
+  {
+    "name": "V11: a unit priced at 99 does not count",
+    "offers": [
+      {"name": "OFFER-S", "size": 3, "price_cents": 200, "unit_cents": 79, "codes": ["CHIP-A", "CHIP-B", "CHIP-C"]}
+    ],
+    "lines": [
+      {"code": "CHIP-A", "qty": 2, "unit_cents": 79, "snap": true, "blocked": false},
+      {"code": "CHIP-B", "qty": 1, "unit_cents": 99, "snap": true, "blocked": false}
+    ],
+    "expected_pieces": [null, null],
+    "expected_saving_cents": 0
+  },
+  {
+    "name": "V12: a blocked line and a quantity of 1.5 do not count",
+    "offers": [
+      {"name": "OFFER-S", "size": 3, "price_cents": 200, "unit_cents": 79, "codes": ["CHIP-A", "CHIP-B", "CHIP-C"]}
+    ],
+    "lines": [
+      {"code": "CHIP-A", "qty": 1, "unit_cents": 79, "snap": true, "blocked": true},
+      {"code": "CHIP-B", "qty": 1.5, "unit_cents": 79, "snap": true, "blocked": false},
+      {"code": "CHIP-C", "qty": 2, "unit_cents": 79, "snap": true, "blocked": false}
+    ],
+    "expected_pieces": [null, null, null],
+    "expected_saving_cents": 0
+  },
+  {
+    "name": "V13: two units do not make a group of three",
+    "offers": [
+      {"name": "OFFER-S", "size": 3, "price_cents": 200, "unit_cents": 79, "codes": ["CHIP-A", "CHIP-B", "CHIP-C"]}
+    ],
+    "lines": [
+      {"code": "CHIP-A", "qty": 2, "unit_cents": 79, "snap": true, "blocked": false}
+    ],
+    "expected_pieces": [null],
+    "expected_saving_cents": 0
+  },
+  {
+    "name": "V14: an item listed in two offers goes to the first one",
+    "offers": [
+      {"name": "OFFER-S", "size": 3, "price_cents": 200, "unit_cents": 79, "codes": ["CHIP-A", "CHIP-B", "CHIP-C"]},
+      {"name": "OFFER-S2", "size": 3, "price_cents": 150, "unit_cents": 79, "codes": ["CHIP-A"]}
+    ],
+    "lines": [
+      {"code": "CHIP-A", "qty": 3, "unit_cents": 79, "snap": true, "blocked": false}
+    ],
+    "expected_pieces": [
+      [
+        {"qty": 2, "unit_cents": 67, "offer": "OFFER-S"},
+        {"qty": 1, "unit_cents": 66, "offer": "OFFER-S"}
+      ]
+    ],
+    "expected_saving_cents": 37
+  }
+]
