@@ -264,7 +264,7 @@ describe("ItemOptionsDialog: extras and details", () => {
 
 	it("D8: the body has one height, and without lastStep confirm has one argument", async () => {
 		const source = readFileSync(SOURCE, "utf8").replace(/[\s_]/g, "")
-		expect(source).toContain("min(34rem,calc(100dvh-12rem))")
+		expect(source).toContain("max(min(44rem,calc(100dvh-12rem)),min(27rem,calc(100dvh-8rem)))")
 
 		// Back and Cancel are under the main button in every step
 		const stepped = mountDialog({ groups: [SIDE] })
@@ -335,5 +335,62 @@ describe("ItemOptionsDialog: extras and details", () => {
 		})
 		expect(option(w, "Toasted").text()).toMatch(/Toasted\s+Tostado/)
 		expect(w.find('[aria-live="polite"]').exists()).toBe(true)
+	})
+
+	it("D13: the top line repeats the sum, the details and the text, and clips", async () => {
+		const top = (w) => w.find('[aria-live="polite"]')
+		const w = mountDialog({ currency: "EUR" })
+		await tap(w, "Extra A")
+		await tap(w, "Toasted")
+		await w.find("input").setValue("  crispy  ")
+		expect(top(w).text()).toBe("Extras: € 2.00 · Toasted, crispy")
+		for (const name of [
+			"h-[4.5rem]",
+			"sm:h-12",
+			"overflow-hidden",
+			"break-words",
+			"line-clamp-3",
+			"sm:line-clamp-2",
+		]) {
+			expect(top(w).classes()).toContain(name)
+		}
+
+		// the choice goes first
+		const chosen = mountDialog({ currency: "EUR", groups: [SIDE] })
+		await tap(chosen, "Rice")
+		await tap(chosen, "Extra A")
+		await tap(chosen, "No onion")
+		await tap(chosen, "Toasted")
+		// the details follow the order of the list, not the order of the taps
+		expect(top(chosen).text()).toBe("Rice · Extras: € 2.00 · Toasted, No onion")
+	})
+
+	it("D14: the grids of the last step, and marks that move nothing", async () => {
+		const w = mountDialog()
+		const has = (node, names) => {
+			for (const name of names.split(" ")) expect(node.classes(), name).toContain(name)
+		}
+		const grid = (label) => option(w, label).element.parentElement.className
+		expect(grid("Extra A")).toBe("grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4")
+		expect(grid("Toasted")).toBe("mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3")
+		has(option(w, "Extra A"), "min-h-[72px] lg:min-h-[56px]")
+		expect(option(w, "Toasted").attributes("data-test")).toBe("options-detail")
+		has(option(w, "Toasted"), "relative flex min-h-[44px] flex-col items-center justify-center px-6")
+		expect(w.find('[data-test="options-middle"]').exists()).toBe(true)
+		for (const label of ["Back", "Cancel"]) has(fixedButton(w, label), "lg:!h-11")
+		has(main(w), "!h-14 lg:mt-2")
+
+		await tap(w, "Extra A")
+		const [name, price] = option(w, "Extra A").element.children
+		expect(name.textContent).toBe("Extra A")
+		expect(price.textContent).toContain("✓")
+		await tap(w, "Toasted")
+		const mark = option(w, "Toasted").find('[aria-hidden="true"]')
+		expect(mark.text()).toBe("✓")
+		has(mark, "absolute start-2")
+
+		// without a last step nothing changes at any width
+		const plain = mountDialog({ groups: [SIDE], lastStep: null })
+		expect(plain.html()).not.toContain("lg:")
 	})
 })

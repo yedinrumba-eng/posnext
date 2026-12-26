@@ -5,6 +5,7 @@ import {
 	MAX_LINE_NOTE,
 	SEPARATOR_LENGTH,
 	addonFields,
+	blockAmount,
 	cartBlocks,
 	cleanTyped,
 	extrasOf,
@@ -300,5 +301,52 @@ describe("dish extras rules", () => {
 		expect(opensWindow(null, [{ id: "side" }], null)).toBe(true)
 		expect(opensWindow(null, [], step)).toBe(true)
 		expect(opensWindow({ order_id: "A" }, [{ id: "side" }], step)).toBe(false)
+	})
+
+	it("A13: blockAmount adds the dish and its extras, each with its own amount", () => {
+		const priced = (item_code, rate, quantity = 1, extra = {}) =>
+			line(item_code, quantity, { rate, amount: rate * quantity, ...extra })
+		const under = { korvex_extra_of: "DISH-A" }
+		const block = (quantity) => ({
+			item: priced("DISH-A", 16, quantity),
+			extras: [priced("EXTRA-A", 2, quantity, under), priced("EXTRA-B", 4, quantity, under)],
+		})
+		expect(blockAmount(block(1))).toBe(22)
+		expect(blockAmount(block(2))).toBe(44)
+		// without an amount: rate by its own quantity
+		expect(blockAmount({ item: line("DISH-A", 2, { rate: 16 }), extras: [] })).toBe(32)
+		// an extra without its dish above gives only its own money
+		const orphan = priced("EXTRA-A", 2, 1, under)
+		expect(blockAmount(cartBlocks([orphan])[0])).toBe(2)
+
+		const lines = [block(2).item, ...block(2).extras, priced("DISH-B", 5), orphan]
+		const total = cartBlocks(lines).reduce((sum, entry) => sum + blockAmount(entry), 0)
+		expect(total).toBe(lines.reduce((sum, entry) => sum + entry.amount, 0))
+	})
+
+	it("A14: the digit cases shared with the server (DIGIT_CASES)", () => {
+		const DIGIT_CASES = [
+			["llamar 347/555/1234", "llamar"],
+			["347.555.1234 ya", "ya"],
+			["347 555 1234", ""],
+			["(347) 555-1234 ok", "( ok"],
+			["347_555_1234", ""],
+			["347*555#1234", ""],
+			["tel \uff18\uff10\uff19\uff15\uff15\uff15\uff11 ya", "tel ya"],
+			["\u0663\u0664\u0667\u0665\u0665\u0665\u0661", ""],
+			["1/2, 1/2, 1/2, 1/2", ""],
+			["1/2 y 1/2", "1/2 y 1/2"],
+			["2 huevos, 3 tostadas", "2 huevos, 3 tostadas"],
+			["mesa 123456", "mesa 123456"],
+			["1\u00f12\u00f13\u00f14\u00f15\u00f16\u00f17", "1\u00f12\u00f13\u00f14\u00f15\u00f16\u00f17"],
+			["2\u00bd tazas", "2 1\u20442 tazas"],
+			["\uff1cb\uff1esal", "bsal"],
+		]
+		expect(DIGIT_CASES).toHaveLength(15)
+		for (const [input, expected] of DIGIT_CASES) {
+			const clean = cleanTyped(input, 80)
+			expect(clean, input).toBe(expected)
+			expect(cleanTyped(clean, 80), `twice: ${input}`).toBe(expected)
+		}
 	})
 })
