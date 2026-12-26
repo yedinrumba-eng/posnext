@@ -701,7 +701,7 @@
 
 			<div v-else class="flex flex-col gap-0.5 sm:gap-1">
 				<div
-					v-for="({ item, extras }, index) in blocks"
+					v-for="({ item, extras, empty }, index) in blocks"
 					:key="index"
 					@click="openEditDialog(item)"
 					class="bg-white border border-gray-200 rounded-md p-1.5 sm:p-2 hover:border-blue-300 hover:shadow-md transition-all duration-200 active:scale-[0.99] cursor-pointer group"
@@ -834,12 +834,11 @@
 									<span class="flex-shrink-0">{{ formatCurrency(extra.amount || extra.rate * extra.quantity) }}</span>
 								</span>
 								<span v-if="item.korvex_line_note" class="block">{{ item.korvex_line_note }}</span>
-								<span v-if="!item.korvex_choices_text && extras.length === 0 && !item.korvex_line_note" class="block">{{ __("Extras and details") }}</span>
 							</button>
 
 							<!-- Single Row: Quantity Counter, UOM, Price & Total -->
 							<div class="flex items-center justify-between gap-1.5">
-								<div class="flex items-center gap-1.5" @click.stop>
+								<div class="flex items-center gap-1.5" :class="{ 'flex-wrap min-w-0 gap-y-0.5': empty }" @click.stop>
 									<!-- Quantity Counter -->
 									<!-- For serial items, show serial badge with edit button -->
 									<div
@@ -1017,13 +1016,25 @@
 									<span class="text-[10px] sm:text-xs font-bold text-gray-700">
 										{{ formatCurrency(item.rate) }}
 									</span>
+
+									<!-- Nothing on the line yet: after the price, on its own line when it does not fit -->
+									<button
+										v-if="empty"
+										type="button"
+										data-test="empty-options"
+										@click.stop="$emit('change-options', item)"
+										class="min-h-[44px] rounded-lg border border-blue-600 px-2 text-sm text-blue-800"
+										:title="__('Tap to change')"
+									>
+										{{ __("Extras and details") }}
+									</button>
 								</div>
 
 								<!-- Item Total -->
 								<div class="text-end flex-shrink-0">
 									<div
 										data-test="block-amount"
-										class="text-xs sm:text-sm font-bold text-blue-600 leading-none"
+										class="text-xs sm:text-sm font-bold sm:font-bold text-blue-600 leading-none"
 									>
 										{{ formatCurrency(blockAmount({ item, extras })) }}
 									</div>
@@ -1286,13 +1297,19 @@ const props = defineProps({
 	opensOptions: { type: Function, default: () => false },
 });
 
-// One card per dish: its linked extras are listed inside it (spec 085b)
-const blocks = computed(() => cartBlocks(props.items));
+// One card per dish: its linked extras are listed inside it (spec 085b).
+// `empty`: nothing to show, but tapping it opens the window, so the card offers the button
+const blocks = computed(() =>
+	cartBlocks(props.items).map(({ item, extras }) => ({
+		item,
+		extras,
+		empty: !hasDishOptions(item, extras) && props.opensOptions(item),
+	}))
+);
 
-// What the line has is always shown; the empty button only when tapping it opens the window
+// What the line has is always shown
 function hasDishOptions(item, extras) {
-	if (item.korvex_choices_text || extras.length > 0 || item.korvex_line_note) return true;
-	return props.opensOptions(item);
+	return Boolean(item.korvex_choices_text || extras.length > 0 || item.korvex_line_note);
 }
 
 /**

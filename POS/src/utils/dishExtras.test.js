@@ -338,11 +338,13 @@ describe("dish extras rules", () => {
 			["1/2 y 1/2", "1/2 y 1/2"],
 			["2 huevos, 3 tostadas", "2 huevos, 3 tostadas"],
 			["mesa 123456", "mesa 123456"],
+			["recoger 12/26 5:30", "recoger 12/26 5:30"],
+			["347:555:1234", "347:555:1234"],
 			["1\u00f12\u00f13\u00f14\u00f15\u00f16\u00f17", "1\u00f12\u00f13\u00f14\u00f15\u00f16\u00f17"],
-			["2\u00bd tazas", "2 1\u20442 tazas"],
+			["2\u00bd tazas", "2 1/2 tazas"],
 			["\uff1cb\uff1esal", "bsal"],
 		]
-		expect(DIGIT_CASES).toHaveLength(15)
+		expect(DIGIT_CASES).toHaveLength(17)
 		for (const [input, expected] of DIGIT_CASES) {
 			const clean = cleanTyped(input, 80)
 			expect(clean, input).toBe(expected)

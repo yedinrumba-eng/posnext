@@ -6,9 +6,9 @@ export const SEPARATOR_LENGTH = 3
 
 // Markup and control characters never travel
 const UNSAFE_RE = /[<>\p{Cc}]/gu
-// Seven digits or more of any script, split by anything that is not a letter or a digit (same rule
-// as the server)
-const LONG_DIGITS_RE = /(?:\p{Nd}[^\p{L}\p{N}]*){7,}/gu
+// Seven digits or more of any script, split by anything that is not a letter, a digit or a colon:
+// a colon ends the group, so a date and a time stay (same rule as the server)
+const LONG_DIGITS_RE = /(?:\p{Nd}[^\p{L}\p{N}:]*){7,}/gu
 // A digit glued to a fraction sign: NFKC would turn "2\u00BD" into another quantity
 const FRACTION_RE = /(\p{Nd})([\u00BC-\u00BE\u2150-\u215E\u2189])/gu
 
@@ -67,6 +67,8 @@ export function cleanTyped(text, room) {
 	const clean = text
 		.replace(FRACTION_RE, "$1 $2")
 		.normalize("NFKC")
+		// the fraction slash NFKC leaves behind, as the slash the kitchen can read
+		.replace(/\u2044/g, "/")
 		.replace(UNSAFE_RE, "")
 		.replace(LONG_DIGITS_RE, " ")
 		.replace(/\s+/g, " ")
