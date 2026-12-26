@@ -1022,13 +1022,10 @@
 								<!-- Item Total -->
 								<div class="text-end flex-shrink-0">
 									<div
+										data-test="block-amount"
 										class="text-xs sm:text-sm font-bold text-blue-600 leading-none"
 									>
-										{{
-											formatCurrency(
-												item.amount || item.rate * item.quantity
-											)
-										}}
+										{{ formatCurrency(blockAmount({ item, extras })) }}
 									</div>
 								</div>
 							</div>
@@ -1200,7 +1197,7 @@ import { usePOSOffersStore } from "@/stores/posOffers";
 import { useCustomerSearchStore } from "@/stores/customerSearch";
 import { useAppOrdersStore } from "@/stores/appOrders";
 import { formatCurrency as formatCurrencyUtil } from "@/utils/currency";
-import { cartBlocks } from "@/utils/dishExtras";
+import { blockAmount, cartBlocks } from "@/utils/dishExtras";
 import { useFormatters } from "@/composables/useFormatters";
 import { isOffline } from "@/utils/offline";
 import { offlineWorker } from "@/utils/offline/workerClient";

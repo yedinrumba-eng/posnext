@@ -6,8 +6,11 @@ export const SEPARATOR_LENGTH = 3
 
 // Markup and control characters never travel
 const UNSAFE_RE = /[<>\p{Cc}]/gu
-// Seven digits or more, also split by spaces, dots, dashes, plus or parens (same rule as the server)
-const LONG_DIGITS_RE = /(?:\d[ ().+-]*){7,}/g
+// Seven digits or more of any script, split by anything that is not a letter or a digit (same rule
+// as the server)
+const LONG_DIGITS_RE = /(?:\p{Nd}[^\p{L}\p{N}]*){7,}/gu
+// A digit glued to a fraction sign: NFKC would turn "2\u00BD" into another quantity
+const FRACTION_RE = /(\p{Nd})([\u00BC-\u00BE\u2150-\u215E\u2189])/gu
 
 function isText(value) {
 	return typeof value === "string" && value !== ""
@@ -62,6 +65,8 @@ export function noteRoom(choicesText) {
 export function cleanTyped(text, room) {
 	if (typeof text !== "string") return ""
 	const clean = text
+		.replace(FRACTION_RE, "$1 $2")
+		.normalize("NFKC")
 		.replace(UNSAFE_RE, "")
 		.replace(LONG_DIGITS_RE, " ")
 		.replace(/\s+/g, " ")
@@ -132,6 +137,11 @@ export function cartBlocks(lines) {
 		open = linked ? null : block
 	}
 	return blocks
+}
+
+// The money of a card: the dish and its extras, each line with the rule the cart shows it with
+export function blockAmount({ item, extras }) {
+	return [item, ...extras].reduce((sum, line) => sum + (line.amount || line.rate * line.quantity), 0)
 }
 
 // The last step of a cart line being corrected: what the register offers (`step`, may be null)

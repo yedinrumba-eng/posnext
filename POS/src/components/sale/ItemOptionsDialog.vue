@@ -1,7 +1,7 @@
 <template>
 	<Dialog v-model="isOpen" :options="{ title: itemLabel(item?.item_name) || '', size: '2xl' }" :disable-outside-click-to-close="true">
 		<template #body-content>
-			<div v-if="group || onLast" class="py-2" :class="{ 'options-body flex flex-col': lastStep }">
+			<div v-if="group || onLast" class="py-2" :class="{ 'options-body flex flex-col lg:py-0': lastStep }">
 				<div class="mb-1 flex items-baseline justify-between gap-2">
 					<h3 v-if="group" class="text-2xl font-bold text-gray-900">
 						{{ groupPair.main }}
@@ -11,7 +11,7 @@
 					<span class="flex-shrink-0 text-base text-gray-700">{{ __("Step {0} of {1}", [step + 1, totalSteps]) }}</span>
 				</div>
 
-				<p aria-live="polite" class="mb-3 h-[4.5rem] sm:h-12 flex-shrink-0 text-base font-semibold leading-6 text-blue-800">{{ summaryText }}</p>
+				<p aria-live="polite" class="mb-3 h-[4.5rem] sm:h-12 flex-shrink-0 overflow-hidden break-words line-clamp-3 sm:line-clamp-2 text-base font-semibold leading-6 text-blue-800" :class="{ 'lg:mb-2': lastStep }">{{ summaryText }}</p>
 
 				<div v-if="group" data-test="options-grid" class="grid auto-rows-max grid-cols-2 content-start gap-2 overflow-y-auto sm:grid-cols-3" :class="lastStep ? 'min-h-0 flex-1' : 'options-grid'" :style="gridStyle">
 					<button
@@ -26,39 +26,41 @@
 					</button>
 				</div>
 
-				<div v-else class="min-h-0 flex-1 overflow-y-auto">
-					<div class="grid grid-cols-2 gap-2 sm:grid-cols-3">
+				<div v-else data-test="options-middle" class="min-h-0 flex-1 overflow-y-auto">
+					<div class="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
 						<button
 							v-for="extra in lastStep.extras"
 							:key="extra.code"
 							type="button"
-							class="flex min-h-[72px] flex-col items-center justify-center rounded-lg border px-2 py-1 text-center text-xl font-medium leading-tight"
+							class="flex min-h-[72px] lg:min-h-[56px] flex-col items-center justify-center rounded-lg border px-2 py-1 text-center text-xl font-medium leading-tight"
 							:class="markedClass(markedExtras.includes(extra.code))"
 							:aria-pressed="markedExtras.includes(extra.code)"
 							@click="toggleExtra(extra.code)"
 						>
-							<span><span v-if="markedExtras.includes(extra.code)" aria-hidden="true">✓ </span>{{ itemLabel(extra.name) }}</span>
-							<span class="text-base font-normal">{{ formatCurrency(extra.price, currency) }}</span>
+							<span>{{ itemLabel(extra.name) }}</span>
+							<!-- the mark sits on the price line: the name never wraps differently -->
+							<span class="text-base font-normal"><span v-if="markedExtras.includes(extra.code)" aria-hidden="true">✓ </span>{{ formatCurrency(extra.price, currency) }}</span>
 						</button>
 					</div>
 
 					<template v-if="lastStep.details">
-						<div class="mt-2 flex flex-wrap gap-2">
+						<div class="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
 							<button
 								v-for="detail in lastStep.details"
 								:key="detail.label"
 								type="button"
-								class="min-h-[44px] rounded-lg border px-3 text-base font-medium leading-tight disabled:opacity-40"
+								data-test="options-detail"
+								class="relative flex min-h-[44px] flex-col items-center justify-center rounded-lg border px-6 text-base font-medium leading-tight disabled:opacity-40"
 								:class="markedClass(markedDetails.includes(detail.label))"
 								:aria-pressed="markedDetails.includes(detail.label)"
 								:disabled="!markedDetails.includes(detail.label) && !fits(detail.label)"
 								@click="toggleDetail(detail.label)"
 							>
-								<span v-if="markedDetails.includes(detail.label)" aria-hidden="true">✓ </span>
+								<span v-if="markedDetails.includes(detail.label)" class="absolute start-2" aria-hidden="true">✓</span>
 								<span>{{ labelPair(detail).main }}</span>
 								<!-- kept by the compiler: a screen reader must not join the two labels -->
 								{{ " " }}
-								<span v-if="labelPair(detail).sub" class="ms-1 text-sm font-normal text-gray-700">{{ labelPair(detail).sub }}</span>
+								<span v-if="labelPair(detail).sub" class="text-sm font-normal text-gray-700">{{ labelPair(detail).sub }}</span>
 							</button>
 						</div>
 						<input
@@ -76,11 +78,11 @@
 					</template>
 				</div>
 
-				<Button v-if="lastStep" data-test="options-done" class="mt-3 w-full flex-shrink-0 !h-14 !text-xl !font-semibold" :class="{ invisible: !onLast }" variant="solid" :disabled="!onLast" @click="done">{{ doneLabel }}</Button>
+				<Button v-if="lastStep" data-test="options-done" class="mt-3 w-full flex-shrink-0 !h-14 !text-xl !font-semibold lg:mt-2" :class="{ invisible: !onLast }" variant="solid" :disabled="!onLast" @click="done">{{ doneLabel }}</Button>
 
-				<div class="mt-3 flex flex-shrink-0 gap-2">
-					<Button class="flex-1 !h-14 text-base" variant="subtle" :disabled="step === 0" @click="back">{{ __("Back") }}</Button>
-					<Button class="flex-1 !h-14 text-base" variant="outline" @click="cancel">{{ __("Cancel") }}</Button>
+				<div class="mt-3 flex flex-shrink-0 gap-2" :class="{ 'lg:mt-2': lastStep }">
+					<Button class="flex-1 !h-14 text-base" :class="{ 'lg:!h-11': lastStep }" variant="subtle" :disabled="step === 0" @click="back">{{ __("Back") }}</Button>
+					<Button class="flex-1 !h-14 text-base" :class="{ 'lg:!h-11': lastStep }" variant="outline" @click="cancel">{{ __("Cancel") }}</Button>
 				</div>
 			</div>
 		</template>
@@ -146,6 +148,9 @@ const summaryText = computed(() => {
 		const sum = marked.reduce((total, extra) => total + extra.price, 0)
 		parts.push(__("Extras: {0}", [formatCurrency(sum, props.currency)]))
 	}
+	// after the sum, so a long text never hides it
+	const details = (props.lastStep?.details ?? []).filter((detail) => markedDetails.value.includes(detail.label))
+	parts.push([...details.map((detail) => labelPair(detail).main), typed.value.trim()].filter(Boolean).join(", "))
 	return parts.filter(Boolean).join(" · ")
 })
 
@@ -286,7 +291,7 @@ function cancel() {
 }
 /* With a last step the whole body has one height and its middle scrolls */
 .options-body {
-	height: min(34rem, calc(100vh - 12rem));
-	height: min(34rem, calc(100dvh - 12rem));
+	height: max(min(44rem, calc(100vh - 12rem)), min(27rem, calc(100vh - 8rem)));
+	height: max(min(44rem, calc(100dvh - 12rem)), min(27rem, calc(100dvh - 8rem)));
 }
 </style>
