@@ -116,6 +116,9 @@ export const usePOSCartStore = defineStore("posCart", () => {
 		rebuildIncrementalCache,
 		saveDraft,
 		ageClaim,
+		setQuantityOffers,
+		offerRows,
+		offerClaimNow,
 	} = useInvoice()
 
 	const offersStore = usePOSOffersStore()
@@ -131,6 +134,22 @@ export const usePOSCartStore = defineStore("posCart", () => {
 	const suppressOfferReapply = ref(false)
 	const currentDraftId = ref(null)
 	const targetDoctype = ref("Sales Invoice")
+
+	// Quantity offers (spec 092b). A Sales Order and a price with tax included take none
+	const offerList = ref([])
+
+	function setOfferList(list) {
+		offerList.value = list
+	}
+
+	watch(
+		[offerList, targetDoctype, taxInclusive],
+		() => {
+			const none = targetDoctype.value === "Sales Order" || taxInclusive.value
+			setQuantityOffers(none ? [] : offerList.value)
+		},
+		{ flush: "sync" },
+	)
 
 	// Offer processing state management
 	const offerProcessingState = ref({
@@ -1443,6 +1462,8 @@ export const usePOSCartStore = defineStore("posCart", () => {
 			else cartItem[name] = fields[name]
 		}
 		if (extraItems !== null) setDishExtras(cartItem, extraItems)
+		// A choice or a detail takes a line out of its quantity offer, and its removal brings it back
+		rebuildIncrementalCache()
 		return true
 	}
 
@@ -1821,6 +1842,11 @@ export const usePOSCartStore = defineStore("posCart", () => {
 		setAppOrder,
 		ageClaim,
 		setAgeClaim,
+
+		// Quantity offers (spec 092b)
+		setOfferList,
+		offerRows,
+		offerClaimNow,
 
 		// Utilities
 		cancelPendingOfferProcessing: () => {

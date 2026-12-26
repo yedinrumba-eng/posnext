@@ -1167,6 +1167,7 @@ import QuickItemDialog from "@/components/sale/QuickItemDialog.vue";
 import { createQuickItemFlow, useQuickItemStore } from "@/stores/quickItem";
 import AgeCheckDialog from "@/components/sale/AgeCheckDialog.vue";
 import { createAgeCheckFlow, useAgeCheckStore } from "@/stores/ageCheck";
+import { useQuantityOffersStore } from "@/stores/quantityOffers";
 import { isWindowOpen } from "@/utils/scanCatcher";
 import { offlineKitchenRows, serverKitchenRows } from "@/utils/kitchenOrder";
 import { useCashierSwitch } from "@/composables/useCashierSwitch";
@@ -1219,12 +1220,28 @@ const ageRestrictedLines = computed(() =>
 );
 // no restricted line left: the confirmation goes with it, before anything else is added
 watch(() => ageRestrictedLines.value.length > 0, dropStaleClaim, { flush: "sync" });
+// Quantity offers (spec 092b): the list is kept for each POS Profile
+const quantityOffers = useQuantityOffersStore();
+watch(
+	() => shiftStore.profileName,
+	(profile) => quantityOffers.load(profile, offlineStore.isOffline),
+	{ immediate: true }
+);
+// A new list waits while the payment window is open: the total on screen does not move
+watch(
+	[() => quantityOffers.offers, () => uiStore.showPaymentDialog],
+	([offers, paying]) => {
+		if (!paying) cartStore.setOfferList(offers);
+	},
+	{ immediate: true }
+);
 // a load lost without network is asked again when the connection is back
 watch(
 	() => offlineStore.isOffline,
 	(offline) => {
 		if (!offline) quickItem.retry();
 		if (!offline) ageCheck.poll(offline);
+		if (!offline) quantityOffers.poll(offline);
 	}
 );
 const draftsStore = usePOSDraftsStore();
@@ -1408,6 +1425,7 @@ async function tick() {
 	await appOrders.poll(offlineStore.isOffline);
 	await itemOptions.poll(offlineStore.isOffline);
 	await ageCheck.poll(offlineStore.isOffline);
+	await quantityOffers.poll(offlineStore.isOffline);
 	// Not awaited: a slow item cache must not delay the next round
 	extraCopies.read();
 }
@@ -2486,13 +2504,17 @@ async function handlePaymentCompleted(paymentData) {
 				pos_profile: cartStore.posProfile,
 				posa_pos_opening_shift: cartStore.posOpeningShift,
 				customer: customerValue || shiftStore.profileCustomer,
-				items: JSON.parse(JSON.stringify(cartStore.invoiceItems)),
+				items: JSON.parse(JSON.stringify(cartStore.offerRows())),
 				payments: JSON.parse(JSON.stringify(cartStore.payments)),
 				sales_team: JSON.parse(JSON.stringify(cartStore.salesTeam || [])),
 				grand_total: cartStore.grandTotal,
 				total_tax: cartStore.totalTax,
 				total_discount: cartStore.totalDiscount,
 			};
+
+			// Quantity offers used (spec 092b): the server does the sum again when it syncs
+			const offerClaim = cartStore.offerClaimNow();
+			if (offerClaim !== null) invoiceData.korvex_offer_claim = offerClaim;
 
 			// Offline kitchen sale: the type travels with the queued sale and goes out when it syncs
 			if (paymentData.kitchen_order_type) {
@@ -2518,7 +2540,7 @@ async function handlePaymentCompleted(paymentData) {
 			if (!autoPrint) {
 				uiStore.showSuccess(
 					`OFFLINE-${Date.now()}`,
-					cartStore.grandTotal,
+					invoiceData.grand_total,
 					paymentData.paid_amount
 				);
 			}

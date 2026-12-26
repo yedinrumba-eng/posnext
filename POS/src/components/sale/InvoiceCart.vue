@@ -755,6 +755,15 @@
 									>
 										{{ minimumAge }}+
 									</span>
+									<!-- Quantity offer (spec 092b): the title is data, it is cut when it does not fit -->
+									<span
+										v-if="item.offer_saving > 0"
+										data-test="offer-badge"
+										class="min-w-0 max-w-[55%] truncate px-1.5 py-0.5 bg-green-700 text-white rounded-full text-[9px] font-bold"
+										:title="item.offer_title"
+									>
+										{{ item.offer_title }}
+									</span>
 									<!-- Free Item Badge -->
 									<span
 										v-if="item.free_qty && item.free_qty > 0"

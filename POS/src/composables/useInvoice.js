@@ -5,6 +5,7 @@ import { effectiveTaxRate, taxRulesFromResponse } from "@/utils/itemTax"
 import { ORDER_TYPES } from "@/utils/kitchenOrder"
 import { lineKey, matchesLine } from "@/utils/itemOptions"
 import { lineAmounts } from "@/utils/lineMath"
+import { activeOffers, expandLines, offerClaim, planOffers, toOfferLines } from "@/utils/quantityOffers"
 import { cartTaxTotals, DEFAULT_ROUNDING_METHOD, normalizeRoundingMethod } from "@/utils/taxRounding"
 import { mergeQuantity } from "@/utils/weight"
 import { isOffline, getSetting, setSetting } from "@/utils/offline"
@@ -12,7 +13,15 @@ import { useSerialNumberStore } from "@/stores/serialNumber"
 
 // IndexedDB key of the site's rounding_method, so totals round the same way without network (D28.14)
 const ROUNDING_CACHE_KEY = "pos_next_rounding_method"
+// What a quantity offer leaves on a cart line (spec 092b)
+const OFFER_FIELDS = ["offer_pieces", "offer_title", "offer_saving"]
 
+// YYYY-MM-DD of the device, not of UTC: an offer starts and ends with the day of the store
+function localToday() {
+	const now = new Date()
+	const two = (value) => String(value).padStart(2, "0")
+	return `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`
+}
 
 export function useInvoice() {
 	// Serial Number Store for returning serials when items are removed
@@ -32,6 +41,7 @@ export function useInvoice() {
 	const taxRules = ref([]) // Tax rules from POS Profile
 	const taxInclusive = ref(false) // Tax inclusive setting from POS Settings
 	const roundingMethod = ref(DEFAULT_ROUNDING_METHOD) // System Settings.rounding_method of the site
+	const quantityOffers = ref([]) // "3 for $2.00" offers of the register (spec 092b)
 
 	// Performance: Incrementally maintained aggregates (updated on add/remove/change)
 	// This avoids O(n) array reductions on every reactive change
@@ -150,11 +160,16 @@ export function useInvoice() {
 	const totalTax = computed(() =>
 		taxInclusive.value ? _cachedTotalTax.value : serverTotals.value.taxTotal,
 	)
+	// The subtotal stays at the normal price: what an offer saves shows as discount
+	const offerSaving = computed(() =>
+		invoiceItems.value.reduce((sum, item) => sum + (item.offer_saving || 0), 0),
+	)
 	const totalDiscount = computed(
-		() => _cachedTotalDiscount.value + (additionalDiscount.value || 0),
+		() => _cachedTotalDiscount.value + offerSaving.value + (additionalDiscount.value || 0),
 	)
 	const grandTotal = computed(() => {
-		const discount = _cachedTotalDiscount.value + (additionalDiscount.value || 0)
+		const discount =
+			_cachedTotalDiscount.value + offerSaving.value + (additionalDiscount.value || 0)
 
 		if (taxInclusive.value) {
 			// Tax inclusive: Subtotal already includes tax, so don't add it again
@@ -309,6 +324,7 @@ export function useInvoice() {
 			_cachedTotalTax.value += newItem.tax_amount || 0
 			_cachedTotalDiscount.value += newItem.discount_amount || 0
 		}
+		settleOffers()
 	}
 
 	/**
@@ -343,6 +359,7 @@ export function useInvoice() {
 		}
 
 		invoiceItems.value = invoiceItems.value.filter((i) => !gone.has(i))
+		settleOffers()
 	}
 
 	/**
@@ -397,6 +414,7 @@ export function useInvoice() {
 			_cachedTotalTax.value += (item.tax_amount || 0) - oldTax
 			_cachedTotalDiscount.value += (item.discount_amount || 0) - oldDiscount
 			settleExtras()
+			settleOffers()
 		}
 	}
 
@@ -419,6 +437,7 @@ export function useInvoice() {
 			_cachedSubtotal.value += item.quantity * priceListRate - oldAmount
 			_cachedTotalTax.value += (item.tax_amount || 0) - oldTax
 			_cachedTotalDiscount.value += (item.discount_amount || 0) - oldDiscount
+			settleOffers()
 		}
 	}
 
@@ -447,6 +466,7 @@ export function useInvoice() {
 			_cachedSubtotal.value += item.quantity * priceListRate - oldAmount
 			_cachedTotalTax.value += (item.tax_amount || 0) - oldTax
 			_cachedTotalDiscount.value += (item.discount_amount || 0) - oldDiscount
+			settleOffers()
 		}
 	}
 
@@ -532,11 +552,56 @@ export function useInvoice() {
 		rebuildIncrementalCache()
 	}
 
+	// Splits the lines that enter an offer (spec 092b). A line keeps its rate, discount and tax:
+	// only its amount and the three offer fields change, so the cached totals stay right.
+	// It never calls rebuildIncrementalCache, which calls it.
+	function settleOffers() {
+		const lines = invoiceItems.value
+		const marked = lines.filter((line) => line.offer_pieces)
+		if (quantityOffers.value.length === 0 && marked.length === 0) return
+
+		for (const line of marked) {
+			for (const field of OFFER_FIELDS) delete line[field]
+			recalculateItem(line)
+		}
+		if (taxInclusive.value) return
+
+		const offers = activeOffers(quantityOffers.value, localToday())
+		const plan = planOffers(toOfferLines(lines), offers)
+		plan.forEach((pieces, i) => {
+			if (!pieces) return
+			const line = lines[i]
+			const normal = Math.round((line.price_list_rate || line.rate) * 100)
+			const paid = pieces.reduce((sum, piece) => sum + piece.qty * piece.unitCents, 0)
+			const name = pieces.find((piece) => piece.offer).offer
+			line.offer_pieces = pieces
+			line.offer_title = offers.find((offer) => offer.name === name).title
+			line.offer_saving = (line.quantity * normal - paid) / 100
+			line.amount = paid / 100
+		})
+	}
+
+	function setQuantityOffers(list) {
+		if (list.length === 0 && quantityOffers.value.length === 0) return
+		quantityOffers.value = list
+		rebuildIncrementalCache()
+	}
+
+	// The lines as they travel: split by price
+	function offerRows() {
+		return expandLines(toRaw(invoiceItems.value))
+	}
+
+	function offerClaimNow() {
+		return offerClaim(toRaw(invoiceItems.value), Date.now())
+	}
+
 	function rebuildIncrementalCache() {
 		/**
 		 * Rebuild cache from scratch - used when bulk operations modify all items
 		 * (e.g., loading tax rules, applying discounts to all items)
 		 */
+		settleOffers()
 		_cachedSubtotal.value = 0
 		_cachedTotalTax.value = 0
 		_cachedTotalDiscount.value = 0
@@ -705,7 +770,7 @@ export function useInvoice() {
 			pos_profile: posProfile.value,
 			posa_pos_opening_shift: posOpeningShift.value,
 			customer: customer.value?.name || customer.value,
-			items: rawItems.map((item) => ({
+			items: expandLines(rawItems).map((item) => ({
 				item_code: item.item_code,
 				item_name: item.item_name,
 				qty: item.quantity,
@@ -728,6 +793,7 @@ export function useInvoice() {
 				discount_amount: item.discount_amount || 0,
 				// Dish options travel only when the line has them; the text is written by the server
 				...(lineKey(item) !== "" ? { korvex_choices: item.korvex_choices, ...wireFields(item) } : {}),
+				...(item.korvex_offer ? { korvex_offer: item.korvex_offer } : {}),
 			})),
 			payments: rawPayments.map((p) => ({
 				mode_of_payment: p.mode_of_payment,
@@ -739,6 +805,10 @@ export function useInvoice() {
 			is_pos: 1,
 			update_stock: 1,
 		}
+
+		// Quantity offers used (spec 092b): the server does the sum again
+		const claim = targetDoctype === "Sales Invoice" ? offerClaim(rawItems, Date.now()) : null
+		if (claim) invoiceData.korvex_offer_claim = claim
 
 		if (targetDoctype === "Sales Order") {
 			const today = new Date().toISOString().split('T')[0]
@@ -768,7 +838,7 @@ export function useInvoice() {
 				pos_profile: posProfile.value,
 				posa_pos_opening_shift: posOpeningShift.value,
 				customer: customer.value?.name || customer.value || fallbackCustomer.value,
-				items: rawItems.map((item) => ({
+				items: expandLines(rawItems).map((item) => ({
 					item_code: item.item_code,
 					item_name: item.item_name,
 					qty: item.quantity,
@@ -791,6 +861,7 @@ export function useInvoice() {
 					discount_amount: item.discount_amount || 0,
 					// Dish options travel only when the line has them; the text is written by the server
 					...(lineKey(item) !== "" ? { korvex_choices: item.korvex_choices, ...wireFields(item) } : {}),
+					...(item.korvex_offer ? { korvex_offer: item.korvex_offer } : {}),
 				})),
 				payments: rawPayments.map((p) => ({
 					mode_of_payment: p.mode_of_payment,
@@ -825,6 +896,13 @@ export function useInvoice() {
 				invoiceData.korvex_age_claim = JSON.stringify(ageClaim.value)
 			}
 
+			// Quantity offers used (spec 092b): the server does the sum again
+			const claim = targetDoctype === "Sales Invoice" ? offerClaim(rawItems, Date.now()) : null
+			if (claim) invoiceData.korvex_offer_claim = claim
+
+			// The change of what was sent: an offer list that lands while saving cannot move it
+			const change = remainingAmount.value < 0 ? Math.abs(remainingAmount.value) : 0
+
 			// Add sales_team if provided
 			if (rawSalesTeam && rawSalesTeam.length > 0) {
 				invoiceData.sales_team = rawSalesTeam.map((member) => ({
@@ -853,8 +931,7 @@ export function useInvoice() {
 			}
 
 			const submitData = {
-				change_amount:
-					remainingAmount.value < 0 ? Math.abs(remainingAmount.value) : 0,
+				change_amount: change,
 			}
 
 			try {
@@ -1144,6 +1221,9 @@ export function useInvoice() {
 		setTaxInclusive,
 		recalculateItem,
 		rebuildIncrementalCache,
+		setQuantityOffers,
+		offerRows,
+		offerClaimNow,
 
 		// Resources
 		updateInvoiceResource,
