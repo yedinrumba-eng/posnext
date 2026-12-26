@@ -1758,7 +1758,7 @@ onMounted(async () => {
 				await cartStore.loadTaxRules(shiftStore.profileName, posSettingsStore.settings);
 
 				// Set default customer from POS Profile if configured
-				await cartStore.setDefaultCustomer();
+				await cartStore.ensureDefaultCustomer();
 
 				// Note: POS Settings already loaded above via posSettingsStore.loadSettings()
 				// No need to call again since settingsStore is an alias to posSettingsStore
@@ -2082,6 +2082,8 @@ async function handleShiftOpened() {
 	if (shiftStore.currentProfile) {
 		cartStore.posProfile = shiftStore.profileName;
 		cartStore.posOpeningShift = shiftStore.currentShift?.name;
+		// Not awaited: the cashier can pick a customer while the settings load
+		cartStore.ensureDefaultCustomer();
 		// Load POS Settings first to get tax_inclusive setting
 		await posSettingsStore.loadSettings(shiftStore.profileName);
 		// Load tax rules with tax_inclusive setting

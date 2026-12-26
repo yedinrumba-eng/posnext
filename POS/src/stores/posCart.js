@@ -1,6 +1,7 @@
 import { useInvoice } from "@/composables/useInvoice"
 import { usePOSOffersStore } from "@/stores/posOffers"
 import { usePOSSettingsStore } from "@/stores/posSettings"
+import { usePOSShiftStore } from "@/stores/posShift"
 import { extrasOf } from "@/utils/dishExtras"
 import { parseError } from "@/utils/errorHandler"
 import { itemLabel } from "@/utils/itemLabel"
@@ -85,6 +86,7 @@ export const usePOSCartStore = defineStore("posCart", () => {
 	const {
 		invoiceItems,
 		customer,
+		fallbackCustomer,
 		subtotal,
 		totalTax,
 		totalDiscount,
@@ -118,6 +120,7 @@ export const usePOSCartStore = defineStore("posCart", () => {
 
 	const offersStore = usePOSOffersStore()
 	const settingsStore = usePOSSettingsStore()
+	const shiftStore = usePOSShiftStore()
 
 	// Additional cart state
 	const pendingItem = ref(null)
@@ -290,11 +293,12 @@ export const usePOSCartStore = defineStore("posCart", () => {
 			showWarning(__("Cart is empty"))
 			return
 		}
-		if (!customer.value) {
+		if (!customer.value && !shiftStore.profileCustomer) {
 			showWarning(__("Please select a customer"))
 			return
 		}
 
+		fallbackCustomer.value = shiftStore.profileCustomer || null
 		return await baseSubmitInvoice(
 			targetDoctype.value,
 			deliveryDate.value,
@@ -312,6 +316,12 @@ export const usePOSCartStore = defineStore("posCart", () => {
 
 	function setCustomer(selectedCustomer) {
 		customer.value = selectedCustomer
+	}
+
+	// Shift opened or page loaded: a cart with lines and a customer is left alone (spec 091)
+	async function ensureDefaultCustomer() {
+		if (invoiceItems.value.length > 0 && customer.value) return
+		await setDefaultCustomer()
 	}
 
 	function setPendingItem(item, qty = 1, mode = "uom") {
@@ -1778,6 +1788,7 @@ export const usePOSCartStore = defineStore("posCart", () => {
 		clearCart,
 		setCustomer,
 		setDefaultCustomer,
+		ensureDefaultCustomer,
 		setPendingItem,
 		clearPendingItem,
 		loadTaxRules,

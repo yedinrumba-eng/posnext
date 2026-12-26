@@ -21,6 +21,7 @@ export function useInvoice() {
 	// State
 	const invoiceItems = ref([])
 	const customer = ref(null)
+	const fallbackCustomer = ref(null) // Customer name used only when the cart has none (spec 091)
 	const payments = ref([])
 	const salesTeam = ref([]) // Sales team for Sales Invoice
 	const posProfile = ref(null)
@@ -766,7 +767,7 @@ export function useInvoice() {
 				doctype: targetDoctype,
 				pos_profile: posProfile.value,
 				posa_pos_opening_shift: posOpeningShift.value,
-				customer: customer.value?.name || customer.value,
+				customer: customer.value?.name || customer.value || fallbackCustomer.value,
 				items: rawItems.map((item) => ({
 					item_code: item.item_code,
 					item_name: item.item_name,
@@ -944,8 +945,8 @@ export function useInvoice() {
 				pos_profile: posProfile.value,
 			})
 
-			// Set the default customer if one is configured
-			if (result && result.customer) {
+			// Set the default customer if one is configured and none was picked meanwhile
+			if (result && result.customer && !customer.value) {
 				// Create customer object matching the structure from customer selection
 				customer.value = {
 					name: result.customer,
@@ -1098,6 +1099,7 @@ export function useInvoice() {
 		// State
 		invoiceItems,
 		customer,
+		fallbackCustomer,
 		payments,
 		salesTeam,
 		posProfile,
