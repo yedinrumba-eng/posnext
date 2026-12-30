@@ -761,7 +761,6 @@ import {
 	itemNameClasses,
 	itemPriceClasses,
 	longPressEnabled,
-	pickInitialItemGroup,
 	shouldAutoSwitchToList,
 	tabSizeClasses,
 } from "@/utils/kioskMode"
@@ -981,23 +980,6 @@ watch(
 		}
 	},
 	{ immediate: false },
-)
-
-// Kiosk mode: start on the first Item Group instead of "All Items".
-// Also watches kioskMode because the POS settings can arrive after the groups.
-watch(
-	[itemGroups, kioskMode],
-	() => {
-		const initial = pickInitialItemGroup(
-			kioskMode.value,
-			itemGroups.value || [],
-			selectedItemGroup.value,
-		)
-		if (initial !== selectedItemGroup.value) {
-			itemStore.setSelectedItemGroup(initial)
-		}
-	},
-	{ immediate: true },
 )
 
 // Throttle scroll handler for better performance

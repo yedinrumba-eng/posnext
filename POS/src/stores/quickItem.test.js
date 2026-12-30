@@ -399,7 +399,7 @@ describe("quick item store", () => {
 			item_size: "12 oz",
 		})
 		expect(h.flow.open.value).toBe(true)
-		expect(h.flow.errorKey.value).toBe("Write a valid size, or leave it empty.")
+		expect(h.flow.errorKey.value).toBe("Write a valid size, or tap No size.")
 
 		call.mockResolvedValueOnce({ status: "name_too_long" })
 		await h.flow.saveQuickItem(values)

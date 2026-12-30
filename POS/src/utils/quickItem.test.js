@@ -1,7 +1,14 @@
 import { readFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import { describe, expect, it } from "vitest"
-import { createNameGuard, nameProblem, pressPrice, resultAction, shouldAutoOpen } from "./quickItem"
+import {
+	PRICE_TYPE_MAX,
+	createNameGuard,
+	nameProblem,
+	pressPrice,
+	resultAction,
+	shouldAutoOpen,
+} from "./quickItem"
 
 // Spec 086b: the name and the price never take data from the scanner.
 
@@ -156,7 +163,7 @@ describe("quickItem", () => {
 	it("U7 the two size answers are field errors, and their texts have a row in es.csv", () => {
 		expect(resultAction("bad_size")).toEqual({
 			kind: "field",
-			message: "Write a valid size, or leave it empty.",
+			message: "Write a valid size, or tap No size.",
 		})
 		expect(resultAction("name_too_long")).toEqual({
 			kind: "field",
@@ -170,5 +177,28 @@ describe("quickItem", () => {
 		for (const text of texts) {
 			expect(csv.includes(`\n"${text}",`), text).toBe(true)
 		}
+	})
+
+	it("U8 the new texts have a row in es.csv, and the price can be typed past the server limit", () => {
+		const csv = readFileSync(
+			fileURLToPath(new URL("../../../pos_next/translations/es.csv", import.meta.url)),
+			"utf8",
+		).replace(/\r/g, "")
+		const texts = [
+			"Write a valid size, or tap No size.",
+			"No size",
+			"Size: write it or tap No size",
+			"The highest price here is {0}. Tell the owner.",
+			"Missing: {0}",
+		]
+		for (const text of texts) {
+			expect(csv.includes(`\n"${text}",`), text).toBe(true)
+		}
+		expect(csv.includes('\n"Write a valid size, or leave it empty.",')).toBe(false)
+
+		expect(PRICE_TYPE_MAX).toBe(9999999)
+		expect(pressPrice(20000, "1", PRICE_TYPE_MAX)).toBe(200001)
+		expect(pressPrice(999999, "9", PRICE_TYPE_MAX)).toBe(9999999)
+		expect(pressPrice(9999999, "0", PRICE_TYPE_MAX)).toBe(9999999)
 	})
 })

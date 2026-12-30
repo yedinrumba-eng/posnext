@@ -3,6 +3,8 @@
 export const SCAN_GAP_MS = 100
 export const SCAN_MIN = 4
 export const NAME_MAX = 80
+// Most cents that can be typed; not the highest price allowed, which comes from the server
+export const PRICE_TYPE_MAX = 9999999
 
 // Watches the keys of the name field. `text` is what the field had before this key; when the
 // answer carries a `text`, the field goes back to it.
@@ -67,7 +69,7 @@ const ACTIONS = {
 	group_not_allowed: ["field", "This category cannot be added at the register."],
 	bad_price: ["field", BAD_PRICE],
 	price_too_high: ["field", BAD_PRICE],
-	bad_size: ["field", "Write a valid size, or leave it empty."],
+	bad_size: ["field", "Write a valid size, or tap No size."],
 	name_too_long: ["field", "The name and the size are too long together. Make them shorter."],
 	needs_price_owner: ["stop", PENDING_PRICE],
 	pending_price: ["stop", PENDING_PRICE],

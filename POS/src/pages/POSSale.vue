@@ -1265,6 +1265,8 @@ watch(
 const draftsStore = usePOSDraftsStore();
 const posSettingsStore = usePOSSettingsStore();
 const itemStore = useItemSearchStore();
+// The register opens on All Items: a login does not reload, so the store keeps the last category
+itemStore.setSelectedItemGroup(null);
 const stockStore = useStockStore();
 const customerSearchStore = useCustomerSearchStore();
 // Note: settingsStore is an alias to posSettingsStore (same Pinia store singleton)
@@ -2116,6 +2118,8 @@ onUnmounted(() => {
 // Handlers
 async function handleShiftOpened() {
 	uiStore.showOpenShiftDialog = false;
+	// A new shift starts on All Items
+	itemStore.setSelectedItemGroup(null);
 	if (shiftStore.currentProfile) {
 		cartStore.posProfile = shiftStore.profileName;
 		cartStore.posOpeningShift = shiftStore.currentShift?.name;

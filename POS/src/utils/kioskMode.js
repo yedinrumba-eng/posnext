@@ -42,17 +42,6 @@ export function longPressEnabled(kiosk) {
 }
 
 /**
- * In kiosk mode the grid starts on the first Item Group instead of
- * "All Items". Anything the cashier already picked is kept.
- */
-export function pickInitialItemGroup(kiosk, groups, current) {
-	if (kiosk && current == null && groups.length > 0) {
-		return groups[0].item_group
-	}
-	return current
-}
-
-/**
  * Kiosk mode never jumps from the grid to the list view on its own,
  * however many Items the catalog has.
  */

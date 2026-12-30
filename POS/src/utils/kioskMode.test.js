@@ -4,7 +4,6 @@ import {
 	itemNameClasses,
 	itemPriceClasses,
 	longPressEnabled,
-	pickInitialItemGroup,
 	shouldAutoSwitchToList,
 	tabSizeClasses,
 } from "./kioskMode"
@@ -31,22 +30,6 @@ describe("kioskMode", () => {
 	it("wraps the item name on two lines in kiosk mode instead of truncating it", () => {
 		expect(itemNameClasses(true)).toContain("line-clamp-2")
 		expect(itemNameClasses(true)).not.toContain("truncate")
-	})
-
-	it("starts on the first Item Group in kiosk mode", () => {
-		expect(pickInitialItemGroup(true, [{ item_group: "Beer" }], null)).toBe("Beer")
-	})
-
-	it("keeps the Item Group the cashier already picked", () => {
-		expect(pickInitialItemGroup(true, [{ item_group: "Beer" }], "Ice")).toBe("Ice")
-	})
-
-	it("does not pick a group when kiosk mode is off", () => {
-		expect(pickInitialItemGroup(false, [{ item_group: "Beer" }], null)).toBe(null)
-	})
-
-	it("picks nothing when there are no groups", () => {
-		expect(pickInitialItemGroup(true, [], null)).toBe(null)
 	})
 
 	it("never auto-switches to the list in kiosk mode, otherwise keeps the old rule", () => {
