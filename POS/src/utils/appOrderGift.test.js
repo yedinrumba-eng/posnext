@@ -2,7 +2,13 @@ import { describe, expect, it } from "vitest"
 import { createAppOrderCharger } from "./appOrderCharge"
 
 // Spec 094b. The gift of an app order travels with the order in the cart.
-const GIFT = { offer_id: "APP-GIFT", line_no: 2, product_id: "SODA-A", saving_cents: 400 }
+const GIFT = {
+	offer_id: "APP-GIFT",
+	line_no: 2,
+	product_id: "SODA-A",
+	saving_cents: 400,
+	trigger_product_ids: ["FRY-A"],
+}
 
 const ORDER = {
 	order_id: "o1",
@@ -67,6 +73,13 @@ describe("the gift of an app order", () => {
 			{ gift: { ...GIFT, product_id: "" } },
 			{ gift: { ...GIFT, product_id: 7 } },
 			{ gift: { ...GIFT, product_id: undefined } },
+			{ gift: { ...GIFT, trigger_product_ids: undefined } },
+			{ gift: { ...GIFT, trigger_product_ids: null } },
+			{ gift: { ...GIFT, trigger_product_ids: "FRY-A" } },
+			{ gift: { ...GIFT, trigger_product_ids: [] } },
+			{ gift: { ...GIFT, trigger_product_ids: [""] } },
+			{ gift: { ...GIFT, trigger_product_ids: [7] } },
+			{ gift: { ...GIFT, trigger_product_ids: ["FRY-A", ""] } },
 		]
 		for (const extra of broken) {
 			for (const [path, value] of await linked(extra)) {

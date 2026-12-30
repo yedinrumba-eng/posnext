@@ -84,7 +84,13 @@ const CHIPS = {
 	valid_upto: null,
 	codes: ["CHIP-A"],
 }
-const APP_GIFT = { offer_id: "APP-GIFT", line_no: 2, product_id: "SODA-A", saving_cents: 400 }
+const APP_GIFT = {
+	offer_id: "APP-GIFT",
+	line_no: 2,
+	product_id: "SODA-A",
+	saving_cents: 400,
+	trigger_product_ids: ["FRY-A"],
+}
 
 const source = (extra = {}) => ({ offers: [SAT], timeZone: ZONE, offsetMs: 0, order: null, ...extra })
 const list = (extra = {}) => ({ offers: [SAT], timeZone: ZONE, offsetMs: 0, ...extra })
@@ -363,28 +369,52 @@ describe("gift offers in the cart", () => {
 		expect(sumOf(data.items)).toBe(3000)
 	})
 
-	it("T8: removing the dish of an app order keeps the soda free", async () => {
+	it("T8: without its dish the soda of an app order is charged", async () => {
 		// the list of the register is empty: what the order promised still counts
-		const cart = appCart({ gift: APP_GIFT }, { offers: [], timeZone: ZONE, offsetMs: 0 })
+		const none = { offers: [], timeZone: ZONE, offsetMs: 0 }
+		const other = catalog("FRY-B", 30)
+		const declared = (cart) => expect(JSON.parse(cart.giftClaimNow())).toEqual(claim("APP-GIFT", 400))
+		const charged = (cart, total) => {
+			expectCart(cart, total)
+			expectPlain(cart.invoiceItems)
+			expect(cart.giftClaimNow()).toBeNull()
+		}
+
+		const cart = appCart({ gift: APP_GIFT }, none)
 		cart.addItem(FRY, 2, true)
 		cart.addItem(SODA, 2, true)
 		expectCart(cart, 3400)
+		declared(cart)
 
 		cart.removeItem("FRY-A")
-		expectCart(cart, 400)
-		expect(JSON.parse(cart.giftClaimNow())).toEqual(claim("APP-GIFT", 400))
-		cart.updateItemQuantity("SODA-A", 1)
-		expectCart(cart, 0)
-		expect(JSON.parse(cart.giftClaimNow())).toEqual(claim("APP-GIFT", 400))
+		charged(cart, 800)
+		// a dish that does not give the gift
+		cart.addItem(other, 1, true)
+		charged(cart, 3800)
+		// its dish is back, and so is the gift
+		cart.addItem(FRY, 1, true)
+		expectCart(cart, 4900)
+		declared(cart)
 
 		// without the soda there is nothing to declare
 		cart.removeItem("SODA-A")
-		cart.addItem(FRY, 2, true)
-		expectCart(cart, 3000)
-		expect(cart.giftClaimNow()).toBeNull()
+		charged(cart, 4500)
 		await cart.submitInvoice()
 		expect(sent()).not.toHaveProperty("korvex_gift_claim")
-		expectPlain(sent().items)
+		for (const row of sent().items) expect(row).not.toHaveProperty("korvex_gift_offer")
+
+		// two dishes give it: one of them is enough
+		setActivePinia(createPinia())
+		const two = appCart({ gift: { ...APP_GIFT, trigger_product_ids: ["FRY-A", "FRY-B"] } }, none)
+		two.addItem(FRY, 1, true)
+		two.addItem(other, 1, true)
+		two.addItem(SODA, 1, true)
+		expectCart(two, 4500)
+		two.removeItem("FRY-A")
+		expectCart(two, 3000)
+		declared(two)
+		two.removeItem("FRY-B")
+		charged(two, 400)
 	})
 
 	it("T9: an app order without a gift gets none; the counter sale does again", () => {

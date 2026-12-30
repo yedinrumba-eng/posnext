@@ -48,9 +48,10 @@ describe("gift offer rules", () => {
 			const picked = pickGift(entry.lines.map(full), offers, entry.weekday)
 			expect(picked, entry.name).toEqual(entry.expected)
 		}
-		expect(data.app_cases).toHaveLength(5)
+		expect(data.app_cases).toHaveLength(11)
 		for (const entry of data.app_cases) {
-			expect(pickAppGift(entry.lines.map(full), entry.code), entry.name).toEqual(entry.expected)
+			const picked = pickAppGift(entry.lines.map(full), entry.code, entry.triggers)
+			expect(picked, entry.name).toEqual(entry.expected)
 		}
 
 		// by hand: G06 is 2x10.00 + 2x2.00 + 2x3.00; G16 is 1.335 x 22.47 = 29.99745, half up

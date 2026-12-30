@@ -272,46 +272,115 @@
   ],
   "app_cases": [
     {
-      "name": "A01 no dish left in the cart, the soda stays free",
+      "name": "A01 the dish is in the cart, the soda is free",
       "code": "SODA-A",
-      "lines": [{"code": "SODA-A", "qty": 1, "unit_cents": 400}],
-      "expected": {"position": 0, "saving_cents": 400}
+      "triggers": ["FRY-A"],
+      "lines": [
+        {"code": "FRY-A", "qty": 1, "unit_cents": 3000},
+        {"code": "SODA-A", "qty": 1, "unit_cents": 400}
+      ],
+      "expected": {"position": 1, "saving_cents": 400}
     },
     {
-      "name": "A02 the price of the register is another one",
+      "name": "A02 the price of the register is another one, and no minimum is counted",
       "code": "SODA-A",
+      "triggers": ["FRY-A"],
       "lines": [
-        {"code": "FRY-A", "qty": 2, "unit_cents": 1500},
+        {"code": "FRY-A", "qty": 1, "unit_cents": 1500},
         {"code": "SODA-A", "qty": 1, "unit_cents": 425}
       ],
       "expected": {"position": 1, "saving_cents": 425}
     },
     {
-      "name": "A03 two units, and another soda first: only the named one",
+      "name": "A03 two units, another soda first and the dish last: only the named one",
       "code": "SODA-A",
+      "triggers": ["FRY-A"],
       "lines": [
         {"code": "SODA-B", "qty": 1, "unit_cents": 400},
-        {"code": "SODA-A", "qty": 2, "unit_cents": 400}
+        {"code": "SODA-A", "qty": 2, "unit_cents": 400},
+        {"code": "FRY-A", "qty": 1, "unit_cents": 3000}
       ],
       "expected": {"position": 1, "saving_cents": 400}
     },
     {
       "name": "A04 the named soda is not in the cart",
       "code": "SODA-A",
+      "triggers": ["FRY-A"],
       "lines": [
-        {"code": "FRY-A", "qty": 2, "unit_cents": 1500},
+        {"code": "FRY-A", "qty": 1, "unit_cents": 3000},
         {"code": "SODA-B", "qty": 1, "unit_cents": 400}
       ],
       "expected": null
     },
     {
-      "name": "A05 blocked, with a fraction, in a quantity offer or without price",
+      "name": "A05 the soda is blocked, with a fraction, in a quantity offer or without price",
       "code": "SODA-A",
+      "triggers": ["FRY-A"],
       "lines": [
+        {"code": "FRY-A", "qty": 1, "unit_cents": 3000},
         {"code": "SODA-A", "qty": 1, "unit_cents": 400, "blocked": true},
         {"code": "SODA-A", "qty": 1.5, "unit_cents": 400},
         {"code": "SODA-A", "qty": 1, "unit_cents": 400, "in_offer": true},
         {"code": "SODA-A", "qty": 1, "unit_cents": 0}
+      ],
+      "expected": null
+    },
+    {
+      "name": "A06 the only dish was removed, the soda is charged",
+      "code": "SODA-A",
+      "triggers": ["FRY-A"],
+      "lines": [{"code": "SODA-A", "qty": 1, "unit_cents": 400}],
+      "expected": null
+    },
+    {
+      "name": "A07 the dish with its suffix is in the cart",
+      "code": "SODA-A",
+      "triggers": ["FRY-A-big"],
+      "lines": [
+        {"code": "FRY-A-big", "qty": 1, "unit_cents": 3000},
+        {"code": "SODA-A", "qty": 1, "unit_cents": 400}
+      ],
+      "expected": {"position": 1, "saving_cents": 400}
+    },
+    {
+      "name": "A08 the dish without its suffix is another dish",
+      "code": "SODA-A",
+      "triggers": ["FRY-A-big"],
+      "lines": [
+        {"code": "FRY-A", "qty": 1, "unit_cents": 3000},
+        {"code": "SODA-A", "qty": 1, "unit_cents": 400}
+      ],
+      "expected": null
+    },
+    {
+      "name": "A09 two dishes on separate lines, one removed: the other one, with an extra, keeps the gift",
+      "code": "SODA-A",
+      "triggers": ["FRY-A", "FRY-B"],
+      "lines": [
+        {"code": "FRY-B", "qty": 1, "unit_cents": 3000, "blocked": true},
+        {"code": "TOP-A", "extra_of": "FRY-B", "qty": 1, "unit_cents": 200, "blocked": true},
+        {"code": "SODA-A", "qty": 1, "unit_cents": 400}
+      ],
+      "expected": {"position": 2, "saving_cents": 400}
+    },
+    {
+      "name": "A10 two dishes on separate lines, both removed: another dish does not keep the gift",
+      "code": "SODA-A",
+      "triggers": ["FRY-A", "FRY-B"],
+      "lines": [
+        {"code": "SUB-A", "qty": 2, "unit_cents": 3000},
+        {"code": "SODA-A", "qty": 1, "unit_cents": 400}
+      ],
+      "expected": null
+    },
+    {
+      "name": "A11 the dish is charged at zero or is less than one",
+      "code": "SODA-A",
+      "triggers": ["FRY-A"],
+      "lines": [
+        {"code": "FRY-A", "qty": 1, "unit_cents": 0, "list_cents": 3000, "blocked": true},
+        {"code": "FRY-A", "qty": 0.5, "unit_cents": 3000},
+        {"code": "SODA-A", "qty": 1, "unit_cents": 400}
       ],
       "expected": null
     }
