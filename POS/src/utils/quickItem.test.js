@@ -189,6 +189,7 @@ describe("quickItem", () => {
 			"No size",
 			"Size: write it or tap No size",
 			"The highest price here is {0}. Tell the owner.",
+			"Missing: {0}",
 		]
 		for (const text of texts) {
 			expect(csv.includes(`\n"${text}",`), text).toBe(true)
