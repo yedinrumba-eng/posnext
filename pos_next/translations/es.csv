@@ -1532,6 +1532,7 @@
 "No size","No lleva tamaño",""
 "Size: write it or tap No size","Tamaño: escríbelo o toca No lleva tamaño",""
 "The highest price here is {0}. Tell the owner.","El precio más alto aquí es {0}. Avísale al dueño.",""
+"Missing: {0}","Falta: {0}",""
 "Suggested. Compare with the label.","Sugerido: compáralo con la etiqueta.",""
 "Check ID: {0}+","Verifica la identificación: {0}+",""
 "This sale has products for customers {0} or older. Ask for ID even if the customer looks older.","Esta venta lleva productos para clientes de {0} años o más. Pide la identificación aunque el cliente se vea mayor.",""
