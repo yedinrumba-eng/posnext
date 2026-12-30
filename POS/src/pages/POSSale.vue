@@ -1168,6 +1168,7 @@ import { createQuickItemFlow, useQuickItemStore } from "@/stores/quickItem";
 import AgeCheckDialog from "@/components/sale/AgeCheckDialog.vue";
 import { createAgeCheckFlow, useAgeCheckStore } from "@/stores/ageCheck";
 import { useQuantityOffersStore } from "@/stores/quantityOffers";
+import { useGiftOffersStore } from "@/stores/giftOffers";
 import { isWindowOpen } from "@/utils/scanCatcher";
 import { offlineKitchenRows, serverKitchenRows } from "@/utils/kitchenOrder";
 import { useCashierSwitch } from "@/composables/useCashierSwitch";
@@ -1235,6 +1236,22 @@ watch(
 	},
 	{ immediate: true }
 );
+// Gift offers (spec 094b): loaded like the quantity offers
+const giftOffers = useGiftOffersStore();
+watch(
+	() => shiftStore.profileName,
+	(profile) => giftOffers.load(profile, offlineStore.isOffline),
+	{ immediate: true }
+);
+// With the payment window open the hour of the gift is fixed and a new list waits
+watch(
+	[() => giftOffers.gifts, () => uiStore.showPaymentDialog],
+	([gifts, paying]) => {
+		cartStore.holdGift(paying);
+		if (!paying) cartStore.setGiftList(gifts);
+	},
+	{ immediate: true }
+);
 // a load lost without network is asked again when the connection is back
 watch(
 	() => offlineStore.isOffline,
@@ -1242,6 +1259,7 @@ watch(
 		if (!offline) quickItem.retry();
 		if (!offline) ageCheck.poll(offline);
 		if (!offline) quantityOffers.poll(offline);
+		if (!offline) giftOffers.poll(offline);
 	}
 );
 const draftsStore = usePOSDraftsStore();
@@ -1426,6 +1444,7 @@ async function tick() {
 	await itemOptions.poll(offlineStore.isOffline);
 	await ageCheck.poll(offlineStore.isOffline);
 	await quantityOffers.poll(offlineStore.isOffline);
+	await giftOffers.poll(offlineStore.isOffline);
 	// Not awaited: a slow item cache must not delay the next round
 	extraCopies.read();
 }
@@ -2429,6 +2448,8 @@ function handleProceedToPayment() {
 
 // The only place that opens the payment window: `requestPayment` asks for ID first (spec 090b)
 function openPayment() {
+	// the gift of another day leaves before the total is shown (spec 094b)
+	cartStore.refreshGift();
 	uiStore.showPaymentDialog = true;
 }
 
@@ -2515,6 +2536,11 @@ async function handlePaymentCompleted(paymentData) {
 			// Quantity offers used (spec 092b): the server does the sum again when it syncs
 			const offerClaim = cartStore.offerClaimNow();
 			if (offerClaim !== null) invoiceData.korvex_offer_claim = offerClaim;
+
+			// Gift used (spec 094b): the server checks it at sync, a wrong one is refused and
+			// without one there is no gift. `?.`: a store without gifts has nothing to declare
+			const giftClaim = cartStore.giftClaimNow?.();
+			if (giftClaim) invoiceData.korvex_gift_claim = giftClaim;
 
 			// Offline kitchen sale: the type travels with the queued sale and goes out when it syncs
 			if (paymentData.kitchen_order_type) {

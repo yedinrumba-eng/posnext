@@ -161,7 +161,7 @@
 										</div>
 									</div>
 									<div class="text-sm font-semibold text-gray-900 text-end">
-										{{ formatCurrency(item.amount || ((item.qty || item.quantity) * (item.rate || item.price_list_rate))) }}
+										{{ formatCurrency(item.amount ?? ((item.qty || item.quantity) * (item.rate || item.price_list_rate))) }}
 									</div>
 								</div>
 							</div>

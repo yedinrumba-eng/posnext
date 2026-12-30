@@ -143,7 +143,7 @@ export function cartBlocks(lines) {
 
 // The money of a card: the dish and its extras, each line with the rule the cart shows it with
 export function blockAmount({ item, extras }) {
-	return [item, ...extras].reduce((sum, line) => sum + (line.amount || line.rate * line.quantity), 0)
+	return [item, ...extras].reduce((sum, line) => sum + (line.amount ?? line.rate * line.quantity), 0)
 }
 
 // The last step of a cart line being corrected: what the register offers (`step`, may be null)

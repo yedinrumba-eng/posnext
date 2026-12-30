@@ -764,6 +764,15 @@
 									>
 										{{ item.offer_title }}
 									</span>
+									<!-- Gift (spec 094b): an app order brings no title -->
+									<span
+										v-if="item.gift_saving > 0"
+										data-test="gift-badge"
+										class="shrink-0 max-w-[55%] truncate px-1.5 py-0.5 bg-green-700 text-white rounded-full text-[9px] font-bold"
+										:title="item.gift_title || __('1 free with this order')"
+									>
+										{{ item.gift_title || __("1 free with this order") }}
+									</span>
 									<!-- Free Item Badge -->
 									<span
 										v-if="item.free_qty && item.free_qty > 0"
@@ -840,7 +849,7 @@
 								<span v-if="item.korvex_choices_text" class="block">{{ choicesLabel(item.korvex_choices_text) }}</span>
 								<span v-for="(extra, at) in extras" :key="at" class="flex justify-between gap-2">
 									<span>{{ itemLabel(extra.item_name) }} x{{ formatQuantity(extra.quantity) }}</span>
-									<span class="flex-shrink-0">{{ formatCurrency(extra.amount || extra.rate * extra.quantity) }}</span>
+									<span class="flex-shrink-0">{{ formatCurrency(extra.amount ?? extra.rate * extra.quantity) }}</span>
 								</span>
 								<span v-if="item.korvex_line_note" class="block">{{ item.korvex_line_note }}</span>
 							</button>
