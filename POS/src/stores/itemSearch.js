@@ -369,6 +369,9 @@ export const useItemSearchStore = defineStore("itemSearch", () => {
 	const filteredItemsCache = new Map()
 	let lastFilterKey = ''
 
+	// Last output row of each item, keyed by the raw item (spec 095)
+	const stockRows = new WeakMap()
+
 	/**
 	 * Filtered items with live stock injection - Optimized with intelligent caching
 	 *
@@ -448,20 +451,29 @@ export const useItemSearchStore = defineStore("itemSearch", () => {
 		}
 
 		// Step 4: Inject live stock quantities (optimized)
-		// Use a simple map operation - O(n) complexity
-		const itemsWithStock = list.map(item => {
+		// Runs on every cart change over the whole list: raw objects skip the proxy reads,
+		// and a row whose stock did not change is reused. Items are replaced, never edited in place
+		const itemsWithStock = toRaw(list).map(item => {
+			const raw = toRaw(item)
 			// Get display stock (includes reservations from cart)
-			const displayStock = stockStore.getDisplayStock(item.item_code)
+			const displayStock = stockStore.getDisplayStock(raw.item_code)
 			// Get original server stock (without reservations)
-			const originalStock = stockStore.server.get(item.item_code)?.qty || 0
+			const originalStock = stockStore.server.get(raw.item_code)?.qty || 0
+
+			const last = stockRows.get(raw)
+			if (last && last.actual_qty === displayStock && last.original_stock === originalStock) {
+				return last
+			}
 
 			// Return item with updated stock quantities
-			return {
-				...item,
+			const row = {
+				...raw,
 				actual_qty: displayStock,
 				stock_qty: displayStock,
 				original_stock: originalStock
 			}
+			stockRows.set(raw, row)
+			return row
 		})
 
 		// Step 5: Conditional sorting - only sort when user explicitly triggers a sort filter
