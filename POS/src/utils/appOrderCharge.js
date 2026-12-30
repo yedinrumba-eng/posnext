@@ -11,7 +11,14 @@ const isText = (value) => typeof value === "string" && value !== ""
 
 // The gift of the order (spec 094b): the key exists only when the gift is usable
 function giftOf({ gift }) {
-	return isText(gift?.offer_id) && isText(gift?.product_id) ? { gift } : {}
+	const dishes = gift?.trigger_product_ids
+	const usable =
+		isText(gift?.offer_id) &&
+		isText(gift?.product_id) &&
+		Array.isArray(dishes) &&
+		dishes.length > 0 &&
+		dishes.every(isText)
+	return usable ? { gift } : {}
 }
 
 export function createAppOrderCharger(deps, options = {}) {

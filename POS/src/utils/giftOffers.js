@@ -103,8 +103,13 @@ export function pickGift(lines, offers, weekday) {
 	return null
 }
 
-// The gift an app order promised, at the price of this register
-export function pickAppGift(lines, code) {
+// The gift an app order promised, at the price of this register, while its dish is charged
+export function pickAppGift(lines, code, triggers) {
+	// only these three of the dish: with extras it comes blocked
+	const hasDish = lines.some(
+		(line) => triggers.includes(line.code) && line.qty >= 1 && line.unit_cents > 0,
+	)
+	if (!hasDish) return null
 	const position = lines.findIndex(
 		(line) => line.code === code && line.list_cents > 0 && canBeFree(line),
 	)

@@ -628,7 +628,10 @@ export function useInvoice() {
 		const giftLines = toGiftLines(lines)
 		let picked = null
 		if (!order) picked = pickGift(giftLines, offers, weekdayIn(timeZone, giftAt.value))
-		else if (order.gift) picked = pickAppGift(giftLines, order.gift.product_id)
+		else if (order.gift) {
+			const { product_id, trigger_product_ids } = order.gift
+			picked = pickAppGift(giftLines, product_id, trigger_product_ids)
+		}
 		if (!picked) return
 
 		const line = lines[picked.position]
