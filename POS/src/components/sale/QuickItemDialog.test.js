@@ -438,6 +438,8 @@ describe("QuickItemDialog", () => {
 
 		// `detail` is 1 for a touch or a mouse, 0 for Space on a button reached with Tab
 		const click = async (target, detail) => {
+			// with a frozen clock Vue skips the parent handler of an event as old as the handler itself
+			vi.advanceTimersByTime(1)
 			target.element.focus()
 			target.element.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail }))
 			await settle()
