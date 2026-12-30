@@ -2,6 +2,7 @@ import { createResource } from "frappe-ui"
 import { computed, ref, toRaw } from "vue"
 import { extrasOf, quantityFixes, wireFields } from "@/utils/dishExtras"
 import { effectiveTaxRate, taxRulesFromResponse } from "@/utils/itemTax"
+import { expandGift, giftClaim, pickAppGift, pickGift, toGiftLines, weekdayIn } from "@/utils/giftOffers"
 import { ORDER_TYPES } from "@/utils/kitchenOrder"
 import { lineKey, matchesLine } from "@/utils/itemOptions"
 import { lineAmounts } from "@/utils/lineMath"
@@ -15,6 +16,8 @@ import { useSerialNumberStore } from "@/stores/serialNumber"
 const ROUNDING_CACHE_KEY = "pos_next_rounding_method"
 // What a quantity offer leaves on a cart line (spec 092b)
 const OFFER_FIELDS = ["offer_pieces", "offer_title", "offer_saving"]
+// What a gift leaves on a cart line (spec 094b)
+const GIFT_FIELDS = ["gift_offer", "gift_title", "gift_saving"]
 
 // YYYY-MM-DD of the device, not of UTC: an offer starts and ends with the day of the store
 function localToday() {
@@ -42,6 +45,10 @@ export function useInvoice() {
 	const taxInclusive = ref(false) // Tax inclusive setting from POS Settings
 	const roundingMethod = ref(DEFAULT_ROUNDING_METHOD) // System Settings.rounding_method of the site
 	const quantityOffers = ref([]) // "3 for $2.00" offers of the register (spec 092b)
+	// Gift offers (spec 094b). `order` is null at the counter and {gift} on an app order
+	const giftSource = ref({ offers: [], timeZone: null, offsetMs: 0, order: null })
+	const giftAt = ref(null) // Hour of the last calculation of the gift, on the server clock
+	const giftHeld = ref(false) // The payment window is open: the hour does not move
 
 	// Performance: Incrementally maintained aggregates (updated on add/remove/change)
 	// This avoids O(n) array reductions on every reactive change
@@ -164,12 +171,22 @@ export function useInvoice() {
 	const offerSaving = computed(() =>
 		invoiceItems.value.reduce((sum, item) => sum + (item.offer_saving || 0), 0),
 	)
+	const giftSaving = computed(() =>
+		invoiceItems.value.reduce((sum, item) => sum + (item.gift_saving || 0), 0),
+	)
 	const totalDiscount = computed(
-		() => _cachedTotalDiscount.value + offerSaving.value + (additionalDiscount.value || 0),
+		() =>
+			_cachedTotalDiscount.value +
+			offerSaving.value +
+			giftSaving.value +
+			(additionalDiscount.value || 0),
 	)
 	const grandTotal = computed(() => {
 		const discount =
-			_cachedTotalDiscount.value + offerSaving.value + (additionalDiscount.value || 0)
+			_cachedTotalDiscount.value +
+			offerSaving.value +
+			giftSaving.value +
+			(additionalDiscount.value || 0)
 
 		if (taxInclusive.value) {
 			// Tax inclusive: Subtotal already includes tax, so don't add it again
@@ -324,7 +341,7 @@ export function useInvoice() {
 			_cachedTotalTax.value += newItem.tax_amount || 0
 			_cachedTotalDiscount.value += newItem.discount_amount || 0
 		}
-		settleOffers()
+		settleGift()
 	}
 
 	/**
@@ -359,7 +376,7 @@ export function useInvoice() {
 		}
 
 		invoiceItems.value = invoiceItems.value.filter((i) => !gone.has(i))
-		settleOffers()
+		settleGift()
 	}
 
 	/**
@@ -414,7 +431,7 @@ export function useInvoice() {
 			_cachedTotalTax.value += (item.tax_amount || 0) - oldTax
 			_cachedTotalDiscount.value += (item.discount_amount || 0) - oldDiscount
 			settleExtras()
-			settleOffers()
+			settleGift()
 		}
 	}
 
@@ -437,7 +454,7 @@ export function useInvoice() {
 			_cachedSubtotal.value += item.quantity * priceListRate - oldAmount
 			_cachedTotalTax.value += (item.tax_amount || 0) - oldTax
 			_cachedTotalDiscount.value += (item.discount_amount || 0) - oldDiscount
-			settleOffers()
+			settleGift()
 		}
 	}
 
@@ -466,7 +483,7 @@ export function useInvoice() {
 			_cachedSubtotal.value += item.quantity * priceListRate - oldAmount
 			_cachedTotalTax.value += (item.tax_amount || 0) - oldTax
 			_cachedTotalDiscount.value += (item.discount_amount || 0) - oldDiscount
-			settleOffers()
+			settleGift()
 		}
 	}
 
@@ -587,9 +604,63 @@ export function useInvoice() {
 		rebuildIncrementalCache()
 	}
 
-	// The lines as they travel: split by price
+	// Gives one unit of the soda free (spec 094b). As with the offers, a line keeps its rate,
+	// discount and tax: only its amount and the three gift fields change.
+	function settleGift() {
+		const lines = invoiceItems.value
+		const marked = lines.filter((line) => line.gift_offer)
+		const { offers, timeZone, offsetMs, order } = giftSource.value
+		if (offers.length === 0 && !order && marked.length === 0) {
+			settleOffers()
+			return
+		}
+
+		for (const line of marked) {
+			for (const field of GIFT_FIELDS) delete line[field]
+			recalculateItem(line)
+		}
+		// The offers first: a soda or a dish inside one does not count
+		settleOffers()
+		if (!giftHeld.value) giftAt.value = Date.now() + offsetMs
+		if (taxInclusive.value) return
+
+		// An app order says what it gives; the day and the minimum are not looked at
+		const giftLines = toGiftLines(lines)
+		let picked = null
+		if (!order) picked = pickGift(giftLines, offers, weekdayIn(timeZone, giftAt.value))
+		else if (order.gift) picked = pickAppGift(giftLines, order.gift.product_id)
+		if (!picked) return
+
+		const line = lines[picked.position]
+		const normal = Math.round((line.price_list_rate || line.rate) * 100)
+		line.gift_offer = order ? order.gift.offer_id : picked.offer
+		line.gift_title = order ? "" : offers.find((offer) => offer.name === picked.offer).title
+		line.gift_saving = picked.saving_cents / 100
+		line.amount = Math.round(line.quantity * normal - normal) / 100
+	}
+
+	function setGiftSource(source) {
+		const empty = (value) => value.offers.length === 0 && !value.order
+		if (empty(source) && empty(giftSource.value)) return
+		giftSource.value = source
+		rebuildIncrementalCache()
+	}
+
+	function holdGift(held) {
+		giftHeld.value = held
+	}
+
+	function refreshGift() {
+		rebuildIncrementalCache()
+	}
+
+	function giftClaimNow() {
+		return giftClaim(toRaw(invoiceItems.value), giftAt.value)
+	}
+
+	// The lines as they travel: split by price, with the free unit apart
 	function offerRows() {
-		return expandLines(toRaw(invoiceItems.value))
+		return expandGift(expandLines(toRaw(invoiceItems.value)))
 	}
 
 	function offerClaimNow() {
@@ -601,7 +672,7 @@ export function useInvoice() {
 		 * Rebuild cache from scratch - used when bulk operations modify all items
 		 * (e.g., loading tax rules, applying discounts to all items)
 		 */
-		settleOffers()
+		settleGift()
 		_cachedSubtotal.value = 0
 		_cachedTotalTax.value = 0
 		_cachedTotalDiscount.value = 0
@@ -770,7 +841,7 @@ export function useInvoice() {
 			pos_profile: posProfile.value,
 			posa_pos_opening_shift: posOpeningShift.value,
 			customer: customer.value?.name || customer.value,
-			items: expandLines(rawItems).map((item) => ({
+			items: expandGift(expandLines(rawItems)).map((item) => ({
 				item_code: item.item_code,
 				item_name: item.item_name,
 				qty: item.quantity,
@@ -794,6 +865,7 @@ export function useInvoice() {
 				// Dish options travel only when the line has them; the text is written by the server
 				...(lineKey(item) !== "" ? { korvex_choices: item.korvex_choices, ...wireFields(item) } : {}),
 				...(item.korvex_offer ? { korvex_offer: item.korvex_offer } : {}),
+				...(item.korvex_gift_offer ? { korvex_gift_offer: item.korvex_gift_offer } : {}),
 			})),
 			payments: rawPayments.map((p) => ({
 				mode_of_payment: p.mode_of_payment,
@@ -809,6 +881,9 @@ export function useInvoice() {
 		// Quantity offers used (spec 092b): the server does the sum again
 		const claim = targetDoctype === "Sales Invoice" ? offerClaim(rawItems, Date.now()) : null
 		if (claim) invoiceData.korvex_offer_claim = claim
+		// Gift used (spec 094b), with the hour it was calculated at
+		const gift = targetDoctype === "Sales Invoice" ? giftClaim(rawItems, giftAt.value) : null
+		if (gift) invoiceData.korvex_gift_claim = gift
 
 		if (targetDoctype === "Sales Order") {
 			const today = new Date().toISOString().split('T')[0]
@@ -838,7 +913,7 @@ export function useInvoice() {
 				pos_profile: posProfile.value,
 				posa_pos_opening_shift: posOpeningShift.value,
 				customer: customer.value?.name || customer.value || fallbackCustomer.value,
-				items: expandLines(rawItems).map((item) => ({
+				items: expandGift(expandLines(rawItems)).map((item) => ({
 					item_code: item.item_code,
 					item_name: item.item_name,
 					qty: item.quantity,
@@ -862,6 +937,7 @@ export function useInvoice() {
 					// Dish options travel only when the line has them; the text is written by the server
 					...(lineKey(item) !== "" ? { korvex_choices: item.korvex_choices, ...wireFields(item) } : {}),
 					...(item.korvex_offer ? { korvex_offer: item.korvex_offer } : {}),
+					...(item.korvex_gift_offer ? { korvex_gift_offer: item.korvex_gift_offer } : {}),
 				})),
 				payments: rawPayments.map((p) => ({
 					mode_of_payment: p.mode_of_payment,
@@ -899,6 +975,9 @@ export function useInvoice() {
 			// Quantity offers used (spec 092b): the server does the sum again
 			const claim = targetDoctype === "Sales Invoice" ? offerClaim(rawItems, Date.now()) : null
 			if (claim) invoiceData.korvex_offer_claim = claim
+			// Gift used (spec 094b), with the hour it was calculated at
+			const gift = targetDoctype === "Sales Invoice" ? giftClaim(rawItems, giftAt.value) : null
+			if (gift) invoiceData.korvex_gift_claim = gift
 
 			// The change of what was sent: an offer list that lands while saving cannot move it
 			const change = remainingAmount.value < 0 ? Math.abs(remainingAmount.value) : 0
@@ -1224,6 +1303,10 @@ export function useInvoice() {
 		setQuantityOffers,
 		offerRows,
 		offerClaimNow,
+		setGiftSource,
+		holdGift,
+		refreshGift,
+		giftClaimNow,
 
 		// Resources
 		updateInvoiceResource,

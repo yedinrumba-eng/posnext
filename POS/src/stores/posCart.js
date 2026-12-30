@@ -119,6 +119,10 @@ export const usePOSCartStore = defineStore("posCart", () => {
 		setQuantityOffers,
 		offerRows,
 		offerClaimNow,
+		setGiftSource,
+		holdGift,
+		refreshGift,
+		giftClaimNow,
 	} = useInvoice()
 
 	const offersStore = usePOSOffersStore()
@@ -301,6 +305,27 @@ export const usePOSCartStore = defineStore("posCart", () => {
 	function setAppOrder(value) {
 		appOrder.value = value
 	}
+
+	// Gift offers (spec 094b). A Sales Order and a price with tax included take none
+	const giftList = ref({ offers: [], timeZone: null, offsetMs: 0 })
+
+	function setGiftList(gifts) {
+		giftList.value = gifts
+	}
+
+	watch(
+		[giftList, targetDoctype, taxInclusive, appOrder],
+		() => {
+			if (targetDoctype.value === "Sales Order" || taxInclusive.value) {
+				setGiftSource({ offers: [], timeZone: null, offsetMs: 0, order: null })
+				return
+			}
+			// An app order gives what it carries, never what the list says
+			const order = appOrder.value ? { gift: appOrder.value.gift ?? null } : null
+			setGiftSource({ ...giftList.value, order })
+		},
+		{ flush: "sync" },
+	)
 
 	// Age check of this sale (spec 090b)
 	function setAgeClaim(value) {
@@ -1847,6 +1872,12 @@ export const usePOSCartStore = defineStore("posCart", () => {
 		setOfferList,
 		offerRows,
 		offerClaimNow,
+
+		// Gift offers (spec 094b)
+		setGiftList,
+		holdGift,
+		refreshGift,
+		giftClaimNow,
 
 		// Utilities
 		cancelPendingOfferProcessing: () => {

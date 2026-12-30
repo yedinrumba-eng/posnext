@@ -7,6 +7,13 @@ export const CHARGE_TIMEOUT_MS = 20000
 
 const TIMED_OUT = Symbol("timed_out")
 
+const isText = (value) => typeof value === "string" && value !== ""
+
+// The gift of the order (spec 094b): the key exists only when the gift is usable
+function giftOf({ gift }) {
+	return isText(gift?.offer_id) && isText(gift?.product_id) ? { gift } : {}
+}
+
 export function createAppOrderCharger(deps, options = {}) {
 	const busy = ref(false)
 	const timeoutMs =
@@ -102,6 +109,7 @@ export function createAppOrderCharger(deps, options = {}) {
 						total_cents: order.total_cents,
 						tip_cents: order.tip_cents,
 						lines_rev: Number.isInteger(order.lines_rev) ? order.lines_rev : null,
+						...giftOf(order),
 					})
 					deps.setMissing(lineCodes)
 					return "fee_only"
@@ -126,6 +134,7 @@ export function createAppOrderCharger(deps, options = {}) {
 				total_cents: order.total_cents,
 				tip_cents: order.tip_cents,
 				lines_rev: Number.isInteger(order.lines_rev) ? order.lines_rev : null,
+				...giftOf(order),
 			})
 			deps.setMissing(missing)
 			return "charged"
