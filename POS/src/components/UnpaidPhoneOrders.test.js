@@ -31,7 +31,7 @@ const group = (w, name) => w.find(`[data-test="unpaid-${name}"]`)
 const OUT =
 	"Out for delivery, not charged: 1. You can close the shift. The money goes to the shift that charges it."
 const WAITING =
-	"Phone orders not charged: 2. You can close the shift. They stay open for the next one."
+	"Orders still to charge: 2. You can close the shift. They stay open for the next one."
 
 describe("phone orders not charged at shift close", () => {
 	it("Z1: the ones out come first, then the rest; Close Shift does not depend on them", () => {

@@ -85,7 +85,7 @@ const all = (w, name) => w.findAll(`[data-test="phone-${name}"]`)
 const at = (w, name) => w.find(`[data-test="phone-${name}"]`)
 const tap = (w, name) => at(w, name).trigger("click")
 const disabled = (w, name) => at(w, name).attributes("disabled") !== undefined
-const cartAccess = (w) => w.find('button[title="Phone orders"]')
+const cartAccess = (w) => w.find('button[title="Orders to charge"]')
 
 describe("open phone orders", () => {
 	it("L1 off and without orders: no access on the cart, no kitchen rows", async () => {
@@ -109,7 +109,7 @@ describe("open phone orders", () => {
 		store.orders = []
 		await flushPromises()
 		expect(cartAccess(cart).exists()).toBe(false)
-		expect(at(mountDialog({ orders: [] }), "empty").text()).toBe("No open phone orders.")
+		expect(at(mountDialog({ orders: [] }), "empty").text()).toBe("No orders to charge.")
 	})
 
 	it("L3 oldest first, with numbers, name, hour, time since, items, total and alerts", () => {
@@ -195,6 +195,23 @@ async function fill(w, answer) {
 }
 const NOT_OPEN = "That order was already charged or voided."
 const FAILED = "Could not void it. Try again."
+
+describe("how each order is handed over", () => {
+	it("L9 each of the three has its tag; only delivery leaves; an unknown one keeps its row", () => {
+		const orders = ["in_store", "pickup", "delivery", "other"].map((fulfillment, i) =>
+			order({ request_id: `r${i}`, fulfillment, opened_at: `2027-01-01 11:0${i}:00` }),
+		)
+		const rows = all(mountDialog({ orders }), "order")
+		const tags = ["in-store-tag", "pickup-tag", "delivery-tag"]
+		const shown = rows.map((row) => tags.filter((tag) => at(row, tag).exists()))
+		expect(shown).toEqual([["in-store-tag"], ["pickup-tag"], ["delivery-tag"], []])
+		expect(at(rows[0], "in-store-tag").text()).toBe("In the store")
+		expect(at(rows[1], "pickup-tag").text()).toBe("Pick up")
+		expect(at(rows[2], "delivery-tag").text()).toBe("By delivery")
+		expect(rows.map((row) => at(row, "leave").exists())).toEqual([false, false, true, false])
+		expect(rows.every((row) => at(row, "charge").exists())).toBe(true)
+	})
+})
 
 describe("void a phone order", () => {
 	it("V0 a reason the server refuses says how to write it", async () => {

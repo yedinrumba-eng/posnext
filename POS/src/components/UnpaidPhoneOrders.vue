@@ -50,7 +50,7 @@ const groups = computed(() => {
 	}
 	if (waiting.length) {
 		const title = __(
-			"Phone orders not charged: {0}. You can close the shift. They stay open for the next one.",
+			"Orders still to charge: {0}. You can close the shift. They stay open for the next one.",
 			[waiting.length],
 		)
 		list.push(group("waiting", title, waiting))

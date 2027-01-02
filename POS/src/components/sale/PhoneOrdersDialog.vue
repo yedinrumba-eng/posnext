@@ -1,5 +1,5 @@
 <template>
-	<Dialog v-model="isOpen" :options="{ title: __('Phone orders'), size: 'lg' }">
+	<Dialog v-model="isOpen" :options="{ title: __('Orders to charge'), size: 'lg' }">
 		<template #body-content>
 			<div class="flex flex-col gap-3" @keydown.enter.prevent>
 				<p v-if="offline" data-test="phone-offline" role="alert" class="rounded-lg border border-yellow-200 bg-yellow-50 p-3 text-sm text-yellow-800">
@@ -71,7 +71,7 @@
 					</p>
 
 					<p v-if="!sorted.length" data-test="phone-empty" class="py-8 text-center text-sm font-medium text-gray-900">
-						{{ __("No open phone orders.") }}
+						{{ __("No orders to charge.") }}
 					</p>
 
 					<div v-else data-test="phone-list" class="flex max-h-96 flex-col gap-2 overflow-y-auto">
@@ -94,11 +94,17 @@
 								<p data-test="phone-total" class="text-sm font-semibold text-gray-900">
 									{{ formatCurrency(order.quoted_cents / 100, currency) }}
 								</p>
-								<div v-if="order.fulfillment === 'delivery'" class="mt-1 flex flex-wrap gap-1 text-xs font-medium">
-									<span data-test="phone-delivery-tag" class="rounded border border-gray-500 px-2 py-0.5 text-gray-800">
+								<div class="mt-1 flex flex-wrap gap-1 text-xs font-medium">
+									<span v-if="order.fulfillment === 'in_store'" data-test="phone-in-store-tag" class="rounded border border-gray-500 px-2 py-0.5 text-gray-800">
+										{{ __("In the store") }}
+									</span>
+									<span v-if="order.fulfillment === 'pickup'" data-test="phone-pickup-tag" class="rounded border border-gray-500 px-2 py-0.5 text-gray-800">
+										{{ __("Pick up") }}
+									</span>
+									<span v-if="order.fulfillment === 'delivery'" data-test="phone-delivery-tag" class="rounded border border-gray-500 px-2 py-0.5 text-gray-800">
 										{{ __("By delivery") }}
 									</span>
-									<span v-if="order.left_at" data-test="phone-out" class="rounded border border-amber-300 bg-amber-100 px-2 py-0.5 text-amber-900">
+									<span v-if="order.fulfillment === 'delivery' && order.left_at" data-test="phone-out" class="rounded border border-amber-300 bg-amber-100 px-2 py-0.5 text-amber-900">
 										{{ __("Out since {0}", [hourOf(order.left_at)]) }}
 									</span>
 								</div>

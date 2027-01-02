@@ -125,6 +125,27 @@ describe("send to kitchen, pay later", () => {
 		expect(disabled(w, "send")).toBe(true)
 	})
 
+	it("D10 in the store comes first, asks to go or dine in, and has no delivery minimum", async () => {
+		const w = mountDialog({ deliveryMinCents: 1000, deliveryShortCents: 1 })
+		const ids = w.findAll("button").map((b) => b.attributes("data-test"))
+		expect(ids.indexOf("phone-in-store")).toBeLessThan(ids.indexOf("phone-pickup"))
+		expect(ids.indexOf("phone-pickup")).toBeLessThan(ids.indexOf("phone-delivery"))
+		expect(at(w, "in-store").text()).toBe("In the store")
+		expect(at(w, "in-store").classes()).toContain("min-h-[48px]")
+		expect(pressed(w, "in-store")).toBe("false")
+
+		await tap(w, "in-store")
+		expect(at(w, "minimum").exists()).toBe(false)
+		expect(pressed(w, "to-go")).toBe("true")
+		await tap(w, "send")
+		await tap(w, "dine-in")
+		await tap(w, "send")
+		expect(w.emitted("send")).toEqual([
+			[{ fulfillment: "in_store", order_type: "to_go", customer_name: "", add_to: null }],
+			[{ fulfillment: "in_store", order_type: "dine_in", customer_name: "", add_to: null }],
+		])
+	})
+
 	it("D3 adding to an order takes its values and asks nothing else", async () => {
 		const w = mountDialog({ openOrders: [OPEN_ORDER], deliveryShortCents: 100 })
 		await tap(w, "add")

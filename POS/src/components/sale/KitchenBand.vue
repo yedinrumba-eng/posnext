@@ -29,7 +29,7 @@
 					</button>
 				</template>
 				<template v-else-if="row.kind === 'phone'">
-					<span class="font-medium">{{ __("Phone order {0}", [row.label]) }}</span>
+					<span class="font-medium">{{ __("Order to charge {0}", [row.label]) }}</span>
 					<span>{{ __(kitchenReasonText(row.reason)) }}</span>
 					<button
 						v-if="row.canRetry"

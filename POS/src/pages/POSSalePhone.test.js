@@ -100,7 +100,7 @@ describe("the register charges a phone order (spec 099c3)", () => {
 		)
 		expect(list).toContain(`@click="emit('charge', order)"`)
 		expect(body("handleChargePhoneOrder").trimStart()).toMatch(/^if \(scansPending\(\)\) return;/)
-		expect(sale).toContain('{{ __("Charging phone order {0}", [phoneOrderLabel]) }}')
+		expect(sale).toContain('{{ __("Charging order {0}", [phoneOrderLabel]) }}')
 		expect(sale).toContain('@click="handlePutBack"')
 		expect(body("handlePutBack")).toContain("cartStore.clearCart();")
 		const start = sale.indexOf("() => cartStore.isEmpty")
@@ -190,7 +190,7 @@ describe("the register charges a phone order (spec 099c3)", () => {
 		await held.hold()
 		expect(held.draftsStore.saveDraftInvoice).not.toHaveBeenCalled()
 		expect(held.showWarning).toHaveBeenCalledWith(
-			"This phone order is already saved. Tap Put back instead.",
+			"This order is already saved. Tap Put back instead.",
 		)
 
 		const loaded = page({ request_id: "r1" })
@@ -291,7 +291,7 @@ describe("the register says when an emptied cart lets a phone order go (spec 099
 			expect(deps.cartStore.setPhoneOrder).toHaveBeenCalledWith(null)
 			expect(deps.showWarning.mock.calls).toEqual(
 				phoneOrder
-					? [["The order went back to Phone orders. To charge it, load it again. Do not add it by hand."]]
+					? [["The order went back to Orders to charge. To charge it, load it again. Do not add it by hand."]]
 					: [],
 			)
 		}

@@ -42,6 +42,12 @@
 				<template v-else>
 					<div class="flex gap-2">
 						<button
+							data-test="phone-in-store" type="button" :aria-pressed="fulfillment === 'in_store'" :disabled="unsure"
+							:class="chip(fulfillment === 'in_store')" @click="fulfillment = 'in_store'"
+						>
+							{{ __("In the store") }}
+						</button>
+						<button
 							data-test="phone-pickup" type="button" :aria-pressed="fulfillment === 'pickup'" :disabled="unsure"
 							:class="chip(fulfillment === 'pickup')" @click="fulfillment = 'pickup'"
 						>
@@ -54,7 +60,7 @@
 							{{ __("By delivery") }}
 						</button>
 					</div>
-					<div v-if="fulfillment === 'pickup'" class="flex gap-2">
+					<div v-if="fulfillment === 'in_store' || fulfillment === 'pickup'" class="flex gap-2">
 						<button
 							data-test="phone-to-go" type="button" :aria-pressed="orderType === 'to_go'" :disabled="unsure"
 							:class="chip(orderType === 'to_go')" @click="orderType = 'to_go'"

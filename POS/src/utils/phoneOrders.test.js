@@ -95,14 +95,14 @@ describe("phone order rules", () => {
 	it("P4: every reason has its text, in the Spanish file", () => {
 		const other = "The order was not sent. Tell the kitchen in person."
 		const table = {
-			too_many_open: "There are too many open phone orders. Charge or void one first.",
+			too_many_open: "There are too many orders to charge. Charge or void one first.",
 			no_kitchen_lines: "Nothing in this order is for the kitchen.",
-			not_sellable: "One product cannot go in a phone order. Remove it and try again.",
-			no_price: "One product cannot go in a phone order. Remove it and try again.",
+			not_sellable: "One product cannot go in an order to charge. Remove it and try again.",
+			no_price: "One product cannot go in an order to charge. Remove it and try again.",
 			first_not_sent:
 				"The first order has not reached the kitchen yet. Wait or tell them in person.",
 			not_open: "That order is no longer open.",
-			off: "Phone orders are turned off.",
+			off: "Orders to charge are turned off.",
 			shift_closed: "The shift is closed. Open it and try again.",
 			below_minimum:
 				"This order is below the delivery minimum. Add something or choose Pick up.",
@@ -207,20 +207,39 @@ describe("notices before charging a phone order", () => {
 
 	it("every text of spec 099c3 is in the Spanish file", () => {
 		const keys = [
-			"Clear the cart first to charge a phone order.",
-			"That phone order is no longer open. The list was updated.",
-			"Charging phone order {0}",
+			"Clear the cart first to charge that order.",
+			"That order to charge is no longer open. The list was updated.",
+			"Charging order {0}",
 			"Put back",
 			"Not loaded: {0}. Add them by hand.",
-			"This phone order is already saved. Tap Put back instead.",
+			"This order is already saved. Tap Put back instead.",
 			"The customer was told {0}. Today it is {1}. Charge {1}.",
 			"New for the kitchen, it goes out when you charge: {0}",
 			"Removed: {0}. Tell the kitchen in person.",
 			"The bag slip said {0}. Today the system charges {1}. Charge {1}: the shift will close {2} off. The owner sees both totals.",
-			"Phone orders not charged: {0}. You can close the shift. They stay open for the next one.",
+			"Orders still to charge: {0}. You can close the shift. They stay open for the next one.",
 			"And {0} more",
 			"Out for delivery, not charged: {0}. You can close the shift. The money goes to the shift that charges it.",
 		]
 		for (const key of keys) expect(csv, key).toContain(`\n"${key}","`)
+	})
+
+	it("the register calls them orders to charge, in both languages and once each", () => {
+		const rows = [
+			["In the store", "En la tienda"],
+			["Pick up", "Recoger"],
+			["By delivery", "Delivery"],
+			["Orders to charge", "Órdenes por cobrar"],
+			["No orders to charge.", "No hay órdenes por cobrar."],
+			["Order to charge {0}", "Orden por cobrar {0}"],
+			["Charging order {0}", "Cobrando la orden {0}"],
+			["Orders to charge are turned off.", "Las órdenes por cobrar están apagadas."],
+		]
+		for (const [key, spanish] of rows) {
+			expect(csv, key).toContain(`\n"${key}","${spanish}",""`)
+			expect(csv.split(`\n"${key}",`), key).toHaveLength(2)
+		}
+		// no key of the old name stays behind
+		expect(csv).not.toMatch(/^"[^"]*phone orders?\b/im)
 	})
 })

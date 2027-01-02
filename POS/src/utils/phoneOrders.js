@@ -102,10 +102,10 @@ export function phoneNotices({ order, items, groups, total }) {
 	}
 }
 
-const CANNOT_ADD ="One product cannot go in a phone order. Remove it and try again."
+const CANNOT_ADD ="One product cannot go in an order to charge. Remove it and try again."
 const NOT_SENT = "The order was not sent. Tell the kitchen in person."
 const REASONS = new Map([
-	["too_many_open", "There are too many open phone orders. Charge or void one first."],
+	["too_many_open", "There are too many orders to charge. Charge or void one first."],
 	["no_kitchen_lines", "Nothing in this order is for the kitchen."],
 	["not_sellable", CANNOT_ADD],
 	["no_price", CANNOT_ADD],
@@ -114,7 +114,7 @@ const REASONS = new Map([
 		"The first order has not reached the kitchen yet. Wait or tell them in person.",
 	],
 	["not_open", "That order is no longer open."],
-	["off", "Phone orders are turned off."],
+	["off", "Orders to charge are turned off."],
 	["shift_closed", "The shift is closed. Open it and try again."],
 	["below_minimum", "This order is below the delivery minimum. Add something or choose Pick up."],
 	["already_left", "That order already left. Make a new order."],

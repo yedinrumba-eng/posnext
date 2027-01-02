@@ -120,7 +120,7 @@
 								d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z"
 							/>
 						</svg>
-						<span>{{ __("Phone orders") }}</span>
+						<span>{{ __("Orders to charge") }}</span>
 						<span
 							v-if="phoneOrders.orders.length > 0"
 							class="ms-auto text-xs bg-amber-600 text-white px-1.5 py-0.5 rounded-full"
@@ -254,7 +254,7 @@
 
 			<!-- Phone order loaded in the cart (spec 099c3) -->
 			<div v-if="cartStore.phoneOrder" class="bg-amber-50 border-b border-amber-200 px-4 py-2 text-sm text-amber-900 flex flex-wrap items-center gap-3">
-				<span class="font-medium">{{ __("Charging phone order {0}", [phoneOrderLabel]) }}</span>
+				<span class="font-medium">{{ __("Charging order {0}", [phoneOrderLabel]) }}</span>
 				<button
 					type="button"
 					class="underline"
@@ -1688,7 +1688,7 @@ watch(
 			phoneMissing.value = [];
 			// still linked here: the lines were removed one by one, not charged nor cleared
 			if (dropped) {
-				showWarning(__("The order went back to Phone orders. To charge it, load it again. Do not add it by hand."));
+				showWarning(__("The order went back to Orders to charge. To charge it, load it again. Do not add it by hand."));
 			}
 		}
 	}
@@ -1736,9 +1736,9 @@ async function handleChargePhoneOrder(order) {
 	if (cartStore.targetDoctype !== "Sales Invoice") return;
 	const outcome = await chargePhoneOrder(order);
 	if (outcome === "cart_not_empty") {
-		showWarning(__("Clear the cart first to charge a phone order."));
+		showWarning(__("Clear the cart first to charge that order."));
 	} else if (outcome === "not_open") {
-		showWarning(__("That phone order is no longer open. The list was updated."));
+		showWarning(__("That order to charge is no longer open. The list was updated."));
 	} else if (outcome === "nothing_resolved") {
 		// never by hand here: without the link the kitchen would get the order again
 		showWarning(
@@ -3078,7 +3078,7 @@ async function handleSaveDraft() {
 	if (scansPending()) return;
 	// the server has it: a draft would be a copy that can be charged late (D-099c3.4)
 	if (cartStore.phoneOrder) {
-		showWarning(__("This phone order is already saved. Tap Put back instead."));
+		showWarning(__("This order is already saved. Tap Put back instead."));
 		return;
 	}
 	const savedDraft = await draftsStore.saveDraftInvoice(
@@ -3168,7 +3168,7 @@ async function handlePhoneSend(choice) {
 		if (draftIdToDelete) draftsStore.deleteDraft(draftIdToDelete);
 	}
 	if (!sent.add_to) {
-		showSuccess(__("Sent to the kitchen. It stays in Phone orders until you charge it."));
+		showSuccess(__("Sent to the kitchen. It stays in Orders to charge until you charge it."));
 		return;
 	}
 	const number = orderNumber(result.order);

@@ -705,7 +705,7 @@
 						type="button"
 						@click="$emit('show-phone-orders')"
 						class="relative flex flex-col items-center justify-center p-3 sm:p-4 bg-white border border-gray-200 rounded-lg hover:border-amber-300 hover:bg-amber-50 active:bg-amber-100 transition-colors shadow-sm hover:shadow touch-manipulation group"
-						:title="__('Phone orders')"
+						:title="__('Orders to charge')"
 					>
 						<div
 							class="w-9 h-9 sm:w-10 sm:h-10 bg-amber-50 rounded-full flex items-center justify-center mb-2 group-hover:bg-amber-100 transition-colors"
@@ -725,7 +725,7 @@
 							</svg>
 						</div>
 						<span class="text-[11px] sm:text-xs font-semibold text-gray-700">{{
-							__("Phone orders")
+							__("Orders to charge")
 						}}</span>
 						<span
 							v-if="phoneOrdersStore.orders.length > 0"
