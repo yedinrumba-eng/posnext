@@ -201,6 +201,30 @@ export const usePhoneOrdersStore = defineStore("phoneOrders", () => {
 		}
 	}
 
+	// "It left" (spec 099d): the server keeps who and when; a repeat does not change them
+	async function markLeft(id) {
+		if (busy.value.includes(id)) return { status: "busy" }
+		busy.value = [...busy.value, id]
+		try {
+			const result = await withLimit(
+				call(`${PHONE_METHOD}mark_phone_order_left`, { pos_profile: profile, order: id }),
+			)
+			if (result?.status === "ok" && result.order) {
+				keepOrder(result.order)
+				return { status: "ok", order: result.order }
+			}
+			if (result?.status === "not_open" || result?.status === "not_delivery") {
+				await withLimit(readList(profile)).catch(() => null)
+				return { status: result.status }
+			}
+		} catch (error) {
+			// no answer: the register prints the slip anyway (D-099d.2)
+		} finally {
+			busy.value = busy.value.filter((entry) => entry !== id)
+		}
+		return { status: "failed" }
+	}
+
 	const retry = (ticket) => act(ticket, "retry_phone_ticket", { ticket })
 	const markTold = (ticket) => act(ticket, "told_phone_ticket", { ticket })
 	const voidOrder = (order, reason, foodMade) =>
@@ -212,6 +236,7 @@ export const usePhoneOrdersStore = defineStore("phoneOrders", () => {
 		retry,
 		markTold,
 		voidOrder,
+		markLeft,
 		enabled,
 		maxAgeHours,
 		deliveryMinCents,

@@ -112,13 +112,32 @@
 									{{ __("Told in person") }}
 								</p>
 							</div>
-							<button
-								data-test="phone-void" type="button" :disabled="offline || busy.includes(order.request_id)"
-								class="min-h-[48px] rounded-lg border border-red-300 bg-white px-4 text-base font-medium text-red-700 disabled:opacity-50"
-								@click="openVoid(order)"
-							>
-								{{ __("Void") }}
-							</button>
+							<div class="flex w-40 shrink-0 flex-col gap-2">
+								<!-- They work without internet: the bag does not wait (spec 099d) -->
+								<template v-if="order.fulfillment === 'delivery'">
+									<button
+										v-if="!order.left_at" data-test="phone-leave" type="button" :disabled="busy.includes(order.request_id)"
+										class="min-h-[48px] rounded-lg bg-gray-900 px-2 py-1 text-base font-semibold leading-tight text-white disabled:opacity-50"
+										@click="emit('left', order)"
+									>
+										{{ __("It left") }}
+									</button>
+									<button
+										v-else data-test="phone-reprint" type="button" :disabled="busy.includes(order.request_id)"
+										class="min-h-[48px] rounded-lg border border-gray-300 bg-white px-2 py-1 text-base font-medium leading-tight text-gray-800 disabled:opacity-50"
+										@click="emit('reprint', order)"
+									>
+										{{ __("Print slip again") }}
+									</button>
+								</template>
+								<button
+									data-test="phone-void" type="button" :disabled="offline || busy.includes(order.request_id)"
+									class="min-h-[48px] rounded-lg border border-red-300 bg-white px-4 text-base font-medium text-red-700 disabled:opacity-50"
+									@click="openVoid(order)"
+								>
+									{{ __("Void") }}
+								</button>
+							</div>
 						</div>
 					</div>
 				</template>
@@ -144,7 +163,7 @@ const props = defineProps({
 })
 
 // `void` carries { order, reason, foodMade, done }: the register answers with done(result)
-const emit = defineEmits(["update:show", "void"])
+const emit = defineEmits(["update:show", "void", "left", "reprint"])
 
 // the order being voided, as it was when the form opened
 const voiding = ref(null)

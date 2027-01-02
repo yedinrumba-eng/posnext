@@ -724,6 +724,8 @@
 				:busy="phoneOrders.busy"
 				@update:show="uiStore.showPhoneOrdersDialog = $event"
 				@void="handlePhoneVoid"
+				@left="handlePhoneOrderLeft"
+				@reprint="handlePhoneOrderReprint"
 			/>
 
 			<!-- New product at the register (spec 086b) -->
@@ -1234,6 +1236,8 @@ import { isWindowOpen } from "@/utils/scanCatcher";
 import { hasKitchenLines, offlineKitchenRows, serverKitchenRows } from "@/utils/kitchenOrder";
 import PhoneOrderSendDialog from "@/components/sale/PhoneOrderSendDialog.vue";
 import PhoneOrdersDialog from "@/components/sale/PhoneOrdersDialog.vue";
+import { printBagSlip } from "@/utils/bagSlip";
+import { formatCurrency as formatCurrencyUtil } from "@/utils/currency";
 import { usePhoneOrdersStore } from "@/stores/phoneOrders";
 import {
 	addableOrders,
@@ -1744,6 +1748,64 @@ async function handlePhoneTold(ticket) {
 // The window shows what happened, so it gets the result back
 async function handlePhoneVoid({ order, reason, foodMade, done }) {
 	done(await phoneOrders.voidOrder(order, reason, foodMade));
+}
+
+// The paper of the bag (spec 099d)
+function bagTexts(order) {
+	return {
+		number: orderNumber(order) || __("No number yet"),
+		kind: __("By delivery"),
+		time: String(order.opened_at ?? "").slice(11, 16),
+		total: __("Total: {0}", [
+			formatCurrencyUtil(order.quoted_cents / 100, shiftStore.profileCurrency),
+		]),
+		address: __("Address"),
+		phone: __("Phone"),
+	};
+}
+
+// `saved`: the system has that it left. A printer that fails never marks or charges anything
+async function printBag(order, saved) {
+	try {
+		await printBagSlip(order, bagTexts(order));
+		return true;
+	} catch (error) {
+		showWarning(
+			saved
+				? __("It is marked as out, but the slip did not print. Tap Print slip again.")
+				: __("The slip did not print and the system did not save that it left. Tap It left again, or write the slip by hand.")
+		);
+		return false;
+	}
+}
+
+// The bag does not wait for the network (D-099d.2)
+async function handlePhoneOrderLeft(order) {
+	if (!offlineStore.isOffline) {
+		const result = await phoneOrders.markLeft(order.request_id);
+		if (result.status === "busy") return;
+		if (result.status === "not_open") {
+			showWarning(__("That order was already charged or voided."));
+			return;
+		}
+		if (result.status === "not_delivery") {
+			showWarning(__("That order is not for delivery."));
+			return;
+		}
+		if (result.status === "ok") {
+			await printBag(result.order, true);
+			return;
+		}
+	}
+	if (await printBag(order, false)) {
+		showWarning(
+			__("The slip was printed, but the system did not save that it left. Tap It left again when the internet is back.")
+		);
+	}
+}
+
+function handlePhoneOrderReprint(order) {
+	return printBag(order, true);
 }
 
 watch(() => offlineStore.pendingInvoicesCount, () => {
