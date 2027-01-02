@@ -1683,8 +1683,13 @@ watch(
 		if (empty) {
 			cartStore.setAppOrder(null);
 			appOrders.missing = [];
+			const dropped = cartStore.phoneOrder;
 			cartStore.setPhoneOrder(null);
 			phoneMissing.value = [];
+			// still linked here: the lines were removed one by one, not charged nor cleared
+			if (dropped) {
+				showWarning(__("The order went back to Phone orders. To charge it, load it again. Do not add it by hand."));
+			}
 		}
 	}
 );

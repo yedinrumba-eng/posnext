@@ -1615,3 +1615,4 @@
 "This order cannot take more additions. Make a new order.","A esta orden no se le puede agregar más. Haga una orden nueva.",""
 "This order could not be loaded: {0}. Do not add it by hand: the kitchen would get it again. Try again or tell the owner.","No se pudo cargar esta orden: {0}. No la agregue a mano: la cocina la recibiría otra vez. Intente de nuevo o avise al dueño.",""
 "Write the reason in words, without phone numbers.","Escriba el motivo con palabras, sin números de teléfono.",""
+"The order went back to Phone orders. To charge it, load it again. Do not add it by hand.","La orden volvió a Órdenes por teléfono. Para cobrarla, cárguela de nuevo. No la agregue a mano.",""

@@ -7,5 +7,11 @@ export function onSessionEnd(name, clean) {
 }
 
 export function endSession() {
-	for (const clean of cleaners.values()) clean()
+	for (const clean of cleaners.values()) {
+		try {
+			clean()
+		} catch {
+			// the others and the way to Login must go on; nothing is logged, it may carry data
+		}
+	}
 }

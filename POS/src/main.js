@@ -26,6 +26,7 @@ import { logger } from "./utils/logger"
 import { offlineWorker } from "./utils/offline/workerClient"
 import { QUEUE_READ_TIMEOUT_MS, withTimeout } from "./utils/pinRegister"
 import { createRecovery, noticeEndsOn } from "./utils/recovery"
+import { endSession } from "./utils/sessionEnd"
 import { createSessionGuard, probeSession } from "./utils/sessionGuard"
 import translationPlugin from "./utils/translation"
 
@@ -58,6 +59,7 @@ const recovery = createRecovery({
 	doc: document,
 	isLoginRoute: () => router.currentRoute.value.name === "Login",
 	goToLogin: async () => {
+		endSession()
 		userResource.reset()
 		session.user = null
 		await router.replace({ name: "Login" })

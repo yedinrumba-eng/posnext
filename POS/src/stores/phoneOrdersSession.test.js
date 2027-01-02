@@ -1,4 +1,4 @@
-import { endSession } from "@/utils/sessionEnd"
+import { endSession, onSessionEnd } from "@/utils/sessionEnd"
 import { readFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import { createPinia, setActivePinia } from "pinia"
@@ -96,6 +96,33 @@ describe("the session of the cashier ends", () => {
 		const read = (path) => readFileSync(fileURLToPath(new URL(path, import.meta.url)), "utf8")
 		expect(read("../composables/useCashierSwitch.js")).toMatch(/cart\.clearCart\(\)\s+endSession\(\)/)
 		expect(read("../data/session.js").match(/^\t+endSession\(\)/gm)).toHaveLength(2)
+	})
+})
+
+describe("every end of a session", () => {
+	it("S5: a dead session ends it before going to Login", () => {
+		const main = readFileSync(fileURLToPath(new URL("../main.js", import.meta.url)), "utf8")
+		const start = main.indexOf("goToLogin: async () => {")
+		const body = main.slice(start, main.indexOf("getCartItems", start))
+		expect(body).toContain("endSession()")
+		expect(body.indexOf("endSession()")).toBeLessThan(body.indexOf("router.replace("))
+	})
+
+	it("S6: a cleaner that throws stops neither the others nor the caller", () => {
+		const after = vi.fn()
+		const console_ = ["log", "warn", "error"].map((name) => vi.spyOn(console, name))
+		onSessionEnd("test-broken", () => {
+			throw new Error("private")
+		})
+		onSessionEnd("test-after", after)
+		expect(() => endSession()).not.toThrow()
+		expect(after).toHaveBeenCalledTimes(1)
+		for (const spy of console_) {
+			expect(spy).not.toHaveBeenCalled()
+			spy.mockRestore()
+		}
+		onSessionEnd("test-broken", () => {})
+		onSessionEnd("test-after", () => {})
 	})
 })
 

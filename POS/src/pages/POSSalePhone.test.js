@@ -275,6 +275,29 @@ describe("the link of a phone order on the register (spec 099c3)", () => {
 	})
 })
 
+describe("the register says when an emptied cart lets a phone order go (spec 099c3)", () => {
+	it("G9 only an order still linked is warned about; after a sale or a clear it is silent", () => {
+		const start = sale.indexOf("(empty) => {", sale.indexOf("() => cartStore.isEmpty,"))
+		const callback = sale.slice(start, sale.indexOf("\n);", start))
+		for (const phoneOrder of [{ request_id: "r1" }, null]) {
+			const deps = {
+				cartStore: { phoneOrder, setAppOrder: vi.fn(), setPhoneOrder: vi.fn() },
+				appOrders: {},
+				phoneMissing: { value: [] },
+				showWarning: vi.fn(),
+				__: (text) => text,
+			}
+			new Function(...Object.keys(deps), `return ${callback}`)(...Object.values(deps))(true)
+			expect(deps.cartStore.setPhoneOrder).toHaveBeenCalledWith(null)
+			expect(deps.showWarning.mock.calls).toEqual(
+				phoneOrder
+					? [["The order went back to Phone orders. To charge it, load it again. Do not add it by hand."]]
+					: [],
+			)
+		}
+	})
+})
+
 // The functions of the page, run with fakes (spec 099d)
 function source(name) {
 	const found = sale.match(new RegExp(`^(?:async )?function ${name}\\(`, "m"))
