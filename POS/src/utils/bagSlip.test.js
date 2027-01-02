@@ -4,6 +4,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 // Spec 099d. The paper of the bag of a phone delivery.
 const print = vi.fn()
 vi.mock("@/utils/printFrame", () => ({ printViaIframe: (url, key) => print(url, key) }))
+const cached = vi.fn()
+vi.mock("@/utils/offline/cache", () => ({ getCachedItem: (code) => cached(code) }))
 
 const { bagSlipHtml, escapeHtml, printBagSlip } = await import("./bagSlip")
 
@@ -130,6 +132,48 @@ describe("bag slip", () => {
 		expect(revoke).toHaveBeenCalledTimes(2)
 		URL.createObjectURL = before.create
 		URL.revokeObjectURL = before.revoke
+	})
+
+	it("Q7 a whole weight keeps its unit; what is counted does not get one", async () => {
+		cached.mockImplementation(async (code) => ({
+			item_code: code,
+			uom_must_be_whole_number: code === "RICE" ? 0 : 1,
+		}))
+		let html
+		print.mockImplementation(async (url) => {
+			html = url
+		})
+		const before = URL.createObjectURL
+		const revoke = URL.revokeObjectURL
+		let blob
+		URL.createObjectURL = (value) => {
+			blob = value
+			return "blob:x"
+		}
+		URL.revokeObjectURL = () => {}
+		await printBagSlip(
+			order({
+				tickets: [
+					{
+						items: [
+							item({ item_code: "RICE", item_name: "Rice", uom: "lb" }),
+							item({ item_code: "SODA", item_name: "Soda" }),
+						],
+					},
+				],
+			}),
+			TEXTS,
+		)
+		URL.createObjectURL = before
+		URL.revokeObjectURL = revoke
+		const text = await new Promise((done) => {
+			const reader = new FileReader()
+			reader.onload = () => done(reader.result)
+			reader.readAsText(blob)
+		})
+		const doc = new DOMParser().parseFromString(text, "text/html")
+		expect(html).toBe("blob:x")
+		expect(texts(doc, ".item")).toEqual(["2 lb x Rice", "2 x Soda"])
 	})
 
 	it("Q6 an extra is indented under its dish and a weight carries its unit", () => {

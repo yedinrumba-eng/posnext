@@ -3,6 +3,7 @@ import { createResource } from "frappe-ui"
 import { computed, reactive } from "vue"
 
 import { ensureCSRFToken } from "@/utils/csrf"
+import { endSession } from "@/utils/sessionEnd"
 import { userResource, userData } from "./user"
 
 export function sessionUser() {
@@ -45,6 +46,7 @@ export const session = reactive({
 	logout: createResource({
 		url: "logout",
 		onSuccess() {
+			endSession()
 			userResource.reset()
 			session.user = sessionUser()
 			router.replace({ name: "Login" })
@@ -52,6 +54,7 @@ export const session = reactive({
 		onError(error) {
 			console.error("Logout error:", error)
 			// Even if logout fails on server, clear local session
+			endSession()
 			userResource.reset()
 			session.user = null
 			router.replace({ name: "Login" })

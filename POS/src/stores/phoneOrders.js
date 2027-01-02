@@ -2,6 +2,7 @@ import { call, callGet } from "@/utils/apiWrapper"
 import { CONFLICT_REASON } from "@/utils/kitchenOrder"
 import { generateUUID } from "@/utils/offline/uuid"
 import { PHONE_METHOD } from "@/utils/phoneOrders"
+import { onSessionEnd } from "@/utils/sessionEnd"
 import { defineStore } from "pinia"
 import { computed, ref } from "vue"
 
@@ -71,6 +72,9 @@ export const usePhoneOrdersStore = defineStore("phoneOrders", () => {
 	// Read turns: an answer older than the last one shown is dropped
 	let asked = 0
 	let shown = 0
+	let queueTurn = 0
+	// one for each session of the register: what answers after its end is ignored
+	let epoch = 0
 
 	// The orders the server listed, or null when the list could not be read
 	async function readList(posProfile) {
@@ -118,7 +122,6 @@ export const usePhoneOrdersStore = defineStore("phoneOrders", () => {
 
 	// The offline queue changed. A queued order is hidden at once. One that left the queue waits for
 	// one read, so a synced sale never shows it again; without internet it comes back as it is
-	let queueTurn = 0
 	async function followQueue(pending, posProfile, isOffline) {
 		const ids = queuedOrders(pending)
 		const turn = ++queueTurn
@@ -133,6 +136,11 @@ export const usePhoneOrdersStore = defineStore("phoneOrders", () => {
 	const find = (id) => listed.value.find((order) => order.request_id === id) ?? null
 
 	function keepOrder(order) {
+		// a retry may answer with an order that was charged or voided in between
+		if (order.status && order.status !== "Open") {
+			dropOrder(order.request_id, order.status === "Voided")
+			return
+		}
 		const at = listed.value.findIndex((entry) => entry.request_id === order.request_id)
 		listed.value =
 			at < 0 ? [...listed.value, order] : listed.value.map((entry, i) => (i === at ? order : entry))
@@ -146,8 +154,9 @@ export const usePhoneOrdersStore = defineStore("phoneOrders", () => {
 	}
 
 	// A 4xx on a retry does not say the first try did not arrive: the list does
-	async function settleByList(payload, inTime) {
+	async function settleByList(payload, inTime, mine) {
 		const list = await inTime(readList(payload.pos_profile)).catch(() => null)
+		if (mine !== epoch) return { status: "busy" }
 		if (!list) return notConfirmed()
 		const order = list.find((entry) =>
 			entry.tickets?.some((ticket) => ticket.request_id === payload.request_id),
@@ -162,6 +171,7 @@ export const usePhoneOrdersStore = defineStore("phoneOrders", () => {
 	async function send(build) {
 		if (sending.value) return { status: "busy" }
 		sending.value = true
+		const mine = epoch
 		// one limit for the whole attempt; what answers after it is ignored
 		let timer
 		const limit = new Promise((_, reject) => {
@@ -180,14 +190,16 @@ export const usePhoneOrdersStore = defineStore("phoneOrders", () => {
 			try {
 				result = await inTime(call(`${PHONE_METHOD}send_phone_order`, payload))
 			} catch (error) {
+				if (mine !== epoch) return { status: "busy" }
 				const status = statusOf(error)
 				if (status >= 400 && status < 500 && status !== 408 && status !== 429) {
-					if (retry) return await settleByList(payload, inTime)
+					if (retry) return await settleByList(payload, inTime, mine)
 					pendingSend.value = null
 					return { status: "refused" }
 				}
 				return notConfirmed()
 			}
+			if (mine !== epoch) return { status: "busy" }
 			if (result?.status === "ok" && result.order) {
 				pendingSend.value = null
 				keepOrder(result.order)
@@ -198,7 +210,7 @@ export const usePhoneOrdersStore = defineStore("phoneOrders", () => {
 			return result
 		} finally {
 			clearTimeout(timer)
-			sending.value = false
+			if (mine === epoch) sending.value = false
 		}
 	}
 
@@ -214,6 +226,7 @@ export const usePhoneOrdersStore = defineStore("phoneOrders", () => {
 	async function act(id, method, params, closesOrder = false) {
 		if (busy.value.includes(id)) return { status: "busy" }
 		busy.value = [...busy.value, id]
+		const mine = epoch
 		try {
 			let status = "failed"
 			try {
@@ -224,6 +237,7 @@ export const usePhoneOrdersStore = defineStore("phoneOrders", () => {
 			} catch (error) {
 				// without an answer the list says what happened
 			}
+			if (mine !== epoch) return { status: "busy" }
 			if (closesOrder && (status === "ok" || status === "not_open")) {
 				dropOrder(id, status === "ok")
 			}
@@ -244,10 +258,12 @@ export const usePhoneOrdersStore = defineStore("phoneOrders", () => {
 	async function markLeft(id) {
 		if (busy.value.includes(id)) return { status: "busy" }
 		busy.value = [...busy.value, id]
+		const mine = epoch
 		try {
 			const result = await withLimit(
 				call(`${PHONE_METHOD}mark_phone_order_left`, { pos_profile: profile, order: id }),
 			)
+			if (mine !== epoch) return { status: "busy" }
 			if (result?.status === "ok" && result.order) {
 				keepOrder(result.order)
 				return { status: "ok", order: result.order }
@@ -269,7 +285,26 @@ export const usePhoneOrdersStore = defineStore("phoneOrders", () => {
 	const voidOrder = (order, reason, foodMade) =>
 		act(order, "void_phone_order", { order, reason, food_made: foodMade }, true)
 
+	// The cashier left: nothing of this session stays on the register, not even a late answer
+	function reset() {
+		epoch++
+		queueTurn++
+		shown = ++asked
+		profile = ""
+		enabled.value = false
+		maxAgeHours.value = 0
+		deliveryMinCents.value = 0
+		listed.value = []
+		queued.value = []
+		kitchen.value = []
+		pendingSend.value = null
+		sending.value = false
+		busy.value = []
+	}
+	onSessionEnd("phoneOrders", reset)
+
 	return {
+		reset,
 		busy,
 		kitchenRows,
 		retry,

@@ -197,6 +197,16 @@ const NOT_OPEN = "That order was already charged or voided."
 const FAILED = "Could not void it. Try again."
 
 describe("void a phone order", () => {
+	it("V0 a reason the server refuses says how to write it", async () => {
+		const { w } = await register()
+		impl.post.mockResolvedValue({ status: "no_reason" })
+		impl.get.mockResolvedValue(list([order()]))
+		await fill(w, "yes")
+		await tap(w, "confirm")
+		await flushPromises()
+		expect(at(w, "error").text()).toBe("Write the reason in words, without phone numbers.")
+	})
+
 	it("V1 the red button needs three characters and an answer", async () => {
 		const w = mountDialog()
 		expect(disabled(w, "void")).toBe(false)

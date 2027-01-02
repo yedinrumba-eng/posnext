@@ -1,5 +1,7 @@
 // The paper of the bag of a phone delivery (spec 099d): its own page, for a 72 mm thermal printer.
+import { getCachedItem } from "@/utils/offline/cache"
 import { printViaIframe } from "@/utils/printFrame"
+import { needsWeightPrompt } from "@/utils/weight"
 
 const ENTITIES = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }
 
@@ -12,12 +14,12 @@ export function escapeHtml(value) {
 const div = (name, value) => `<div class="${name}">${escapeHtml(value)}</div>`
 
 // One line of the kitchen ticket, with its choices and its note. No price (D-099d.3)
-function itemBlock(item) {
+function itemBlock(item, weighed) {
 	const extra = item.korvex_extra_of ? " extra" : ""
 	let title = `+ ${item.item_name}`
 	if (!extra) {
 		const qty = Number(Number(item.qty).toFixed(3))
-		const unit = Number.isInteger(qty) ? "" : ` ${item.uom ?? ""}`
+		const unit = Number.isInteger(qty) && !weighed.has(item.item_code) ? "" : ` ${item.uom ?? ""}`
 		title = `${qty}${unit} x ${item.item_name}`
 	}
 	const details = [item.korvex_choices_text, item.korvex_line_note]
@@ -26,9 +28,20 @@ function itemBlock(item) {
 	return [div(`item${extra}`, title), ...details].join("")
 }
 
+const itemsOf = (order) => (order.tickets ?? []).flatMap((ticket) => ticket.items ?? [])
+
+// A line does not say if it is weighed: the item does, with the rule of the weight prompt
+async function weighedCodes(order) {
+	const weighed = new Set()
+	for (const code of new Set(itemsOf(order).map((item) => item.item_code).filter(Boolean))) {
+		if (needsWeightPrompt(true, await getCachedItem(code))) weighed.add(code)
+	}
+	return weighed
+}
+
 // `texts` come translated, with the money format of the register
-export function bagSlipHtml(order, texts) {
-	const items = (order.tickets ?? []).flatMap((ticket) => ticket.items ?? [])
+export function bagSlipHtml(order, texts, weighed = new Set()) {
+	const items = itemsOf(order)
 	const blank = '<div class="line"></div>'
 	// the paper from top to bottom, one block each
 	const blocks = [
@@ -36,7 +49,7 @@ export function bagSlipHtml(order, texts) {
 		order.customer_name ? div("name", order.customer_name) : "",
 		div("kind", `${texts.kind} · ${texts.time}`),
 		'<div class="unpaid">FALTA COBRAR / NOT PAID</div>',
-		...items.map(itemBlock),
+		...items.map((item) => itemBlock(item, weighed)),
 		div("total", texts.total),
 		div("label", texts.address),
 		blank.repeat(3),
@@ -70,7 +83,8 @@ html, body { margin: 0; }
 
 // Fails like `printViaIframe`: it throws when nothing was printed
 export async function printBagSlip(order, texts) {
-	const url = URL.createObjectURL(new Blob([bagSlipHtml(order, texts)], { type: "text/html" }))
+	const html = bagSlipHtml(order, texts, await weighedCodes(order))
+	const url = URL.createObjectURL(new Blob([html], { type: "text/html" }))
 	try {
 		return await printViaIframe(url, `bag:${order.request_id}`)
 	} finally {

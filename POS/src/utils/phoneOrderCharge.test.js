@@ -180,10 +180,7 @@ describe("createPhoneOrderCharger", () => {
 	it("H4: what is off since the call is named, and the rest is loaded", async () => {
 		const order = ordered([line("DISH", 1), extra("EXTRA", 1), line("SODA", 1)])
 		const { charger, log } = setup(order, {
-			resolveItem: async (code) => {
-				if (code === "SODA") throw new Error("disabled")
-				return code === "EXTRA" ? null : catalog(code)
-			},
+			resolveItem: async (code) => (code === "DISH" ? catalog(code) : null),
 		})
 		expect(await charger.charge(order)).toBe("loaded")
 		expect(named(log, "addBlock")).toEqual([["addBlock", "DISH", 1, []]])

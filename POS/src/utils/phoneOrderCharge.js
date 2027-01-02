@@ -52,20 +52,37 @@ export function callTime(order, nowMs) {
 	return at
 }
 
+// The item of one code of the order, null when it cannot be sold; throws when that cannot be known
+export async function resolvePhoneItem(code, { offline, search, read }) {
+	let item
+	if (offline) {
+		// read by its key: the search of the cache answers by barcode first. null is a failed read
+		item = await read(code)
+		if (item === null) throw new Error("the item cache could not be read")
+		if (!item || item.disabled) return null
+	} else {
+		try {
+			item = await search(code)
+		} catch (error) {
+			// a refusal of the application is its last word on this code (not found, switched off).
+			// A 502 or a cut network is not: that load fails and can be tried again
+			if (error?.exc_type === "ValidationError") return null
+			throw error
+		}
+		if (!item) throw new Error("empty answer")
+	}
+	// the server looks at barcodes first: another item is not this one
+	if (item.item_code !== code) return null
+	if (item.has_variants || item.has_serial_no || item.has_batch_no) return null
+	return item
+}
+
 export function createPhoneOrderCharger(deps, options = {}) {
 	const busy = ref(false)
 	const timeoutMs =
 		typeof options.timeoutMs === "number" && options.timeoutMs > 0
 			? options.timeoutMs
 			: CHARGE_TIMEOUT_MS
-
-	async function resolve(code) {
-		try {
-			return await deps.resolveItem(code)
-		} catch (error) {
-			return null
-		}
-	}
 
 	async function charge(order) {
 		if (busy.value) return "busy"
@@ -92,7 +109,13 @@ export function createPhoneOrderCharger(deps, options = {}) {
 			const plan = phonePlan(current)
 			const found = new Map()
 			for (const code of new Set(plan.flatMap((entry) => [entry.code, ...entry.extras]))) {
-				const item = await within(resolve(code))
+				let item
+				try {
+					item = await within(deps.resolveItem(code))
+				} catch (error) {
+					// it could not be known: like no answer, nothing is loaded
+					return "timeout"
+				}
 				if (item === TIMED_OUT) return "timeout"
 				found.set(code, item)
 			}

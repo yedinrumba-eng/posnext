@@ -23,6 +23,7 @@ import {
 	withTimeout,
 	writeLastActivity,
 } from "@/utils/pinRegister"
+import { endSession } from "@/utils/sessionEnd"
 
 const WARNED_RESULTS = ["offline", "queue", "queue_unreadable", "logout_failed"]
 const KEEP_SESSION_RESULTS = ["offline", "queue", "queue_unreadable"]
@@ -104,6 +105,7 @@ export function useCashierSwitch({ storage, fetchImpl } = {}) {
 		if (!confirmed || sessionUser() !== null) return "logout_failed"
 		forgetLastActivity(storage)
 		cart.clearCart()
+		endSession()
 		ui.resetAllDialogs()
 		userResource.reset()
 		session.user = null

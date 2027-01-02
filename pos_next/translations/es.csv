@@ -1613,3 +1613,5 @@
 "And {0} more","Y {0} más",""
 "Out for delivery, not charged: {0}. You can close the shift. The money goes to the shift that charges it.","En la calle, sin cobrar: {0}. Puede cerrar el turno. El dinero entra al turno que la cobre.",""
 "This order cannot take more additions. Make a new order.","A esta orden no se le puede agregar más. Haga una orden nueva.",""
+"This order could not be loaded: {0}. Do not add it by hand: the kitchen would get it again. Try again or tell the owner.","No se pudo cargar esta orden: {0}. No la agregue a mano: la cocina la recibiría otra vez. Intente de nuevo o avise al dueño.",""
+"Write the reason in words, without phone numbers.","Escriba el motivo con palabras, sin números de teléfono.",""

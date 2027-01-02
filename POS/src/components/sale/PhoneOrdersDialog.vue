@@ -44,7 +44,7 @@
 					</div>
 
 					<p v-if="failed" data-test="phone-error" role="alert" class="rounded-lg border border-red-300 bg-red-50 px-2 py-1 text-sm text-red-800">
-						{{ __("Could not void it. Try again.") }}
+						{{ badReason ? __("Write the reason in words, without phone numbers.") : __("Could not void it. Try again.") }}
 					</p>
 
 					<div class="flex gap-2 pt-1">
@@ -182,6 +182,8 @@ const reason = ref("")
 const answer = ref(null)
 const sending = ref(false)
 const failed = ref(false)
+// the server refused the words of the reason
+const badReason = ref(false)
 const notice = ref("")
 
 const isOpen = computed({
@@ -272,6 +274,7 @@ function finish(result, wasLeft, foodMade) {
 	} else if (result.status === "not_open" || result.gone) {
 		notice.value = __("That order was already charged or voided.")
 	} else {
+		badReason.value = result.status === "no_reason"
 		failed.value = true
 		return
 	}

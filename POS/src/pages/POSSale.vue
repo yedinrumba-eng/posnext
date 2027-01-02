@@ -1257,7 +1257,8 @@ import PhoneOrdersDialog from "@/components/sale/PhoneOrdersDialog.vue";
 import { printBagSlip } from "@/utils/bagSlip";
 import { formatCurrency as formatCurrencyUtil } from "@/utils/currency";
 import { usePhoneOrdersStore } from "@/stores/phoneOrders";
-import { createPhoneOrderCharger } from "@/utils/phoneOrderCharge";
+import { createPhoneOrderCharger, resolvePhoneItem } from "@/utils/phoneOrderCharge";
+import { getCachedItem } from "@/utils/offline/cache";
 import {
 	addableOrders,
 	canSendPhone,
@@ -1703,13 +1704,12 @@ const { charge: chargePhoneOrder } = createPhoneOrderCharger({
 		await phoneOrders.refreshNow(shiftStore.profileName, offlineStore.isOffline);
 		return phoneOrders.orders.find((entry) => entry.request_id === order.request_id) ?? null;
 	},
-	resolveItem: async (code) => {
-		const item = offlineStore.isOffline
-			? (await offlineWorker.searchCachedItems(code, 20))?.find((entry) => entry.item_code === code)
-			: await itemStore.searchByBarcode(code);
-		if (!item || item.has_variants || item.has_serial_no || item.has_batch_no) return null;
-		return item;
-	},
+	resolveItem: (code) =>
+		resolvePhoneItem(code, {
+			offline: offlineStore.isOffline,
+			search: (value) => itemStore.searchByBarcode(value),
+			read: getCachedItem,
+		}),
 	addBlock: (item, extraItems, qty) =>
 		cartStore.addPhoneBlock(item, extraItems, qty, shiftStore.currentProfile),
 	setPhoneOrder: (order) => cartStore.setPhoneOrder(order),
@@ -1735,7 +1735,12 @@ async function handleChargePhoneOrder(order) {
 	} else if (outcome === "not_open") {
 		showWarning(__("That phone order is no longer open. The list was updated."));
 	} else if (outcome === "nothing_resolved") {
-		showWarning(__("Not loaded: {0}. Add them by hand.", [phoneMissing.value.join(", ")]));
+		// never by hand here: without the link the kitchen would get the order again
+		showWarning(
+			__("This order could not be loaded: {0}. Do not add it by hand: the kitchen would get it again. Try again or tell the owner.", [
+				phoneMissing.value.join(", "),
+			])
+		);
 	} else if (outcome === "timeout") {
 		showError(__("Could not reach the server. Try again."));
 	} else if (outcome === "loaded") {
