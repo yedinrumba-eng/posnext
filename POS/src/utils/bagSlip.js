@@ -39,6 +39,12 @@ async function weighedCodes(order) {
 	return weighed
 }
 
+// A second box for an order with a line of one of the id-check groups. It only warns
+function idCheckBox(items, idCheck) {
+	if (!items.some((item) => idCheck?.groups.includes(item.item_group))) return ""
+	return div("unpaid", `PEDIR ID ${idCheck.age}+ / CHECK ID ${idCheck.age}+`)
+}
+
 // `texts` come translated, with the money format of the register
 export function bagSlipHtml(order, texts, weighed = new Set()) {
 	const items = itemsOf(order)
@@ -49,6 +55,7 @@ export function bagSlipHtml(order, texts, weighed = new Set()) {
 		order.customer_name ? div("name", order.customer_name) : "",
 		div("kind", `${texts.kind} · ${texts.time}`),
 		'<div class="unpaid">FALTA COBRAR / NOT PAID</div>',
+		idCheckBox(items, texts.idCheck),
 		...items.map((item) => itemBlock(item, weighed)),
 		div("total", texts.total),
 		div("label", texts.address),

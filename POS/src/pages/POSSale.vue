@@ -1856,6 +1856,10 @@ function bagTexts(order) {
 		]),
 		address: __("Address"),
 		phone: __("Phone"),
+		// only where the server names groups that need an id on delivery
+		...(phoneOrders.idCheckGroups?.length
+			? { idCheck: { groups: phoneOrders.idCheckGroups, age: phoneOrders.idCheckAge } }
+			: {}),
 	};
 }
 

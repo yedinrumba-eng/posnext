@@ -1,4 +1,7 @@
 // @vitest-environment jsdom
+import { readFileSync } from "node:fs"
+import { dirname, resolve } from "node:path"
+import { fileURLToPath } from "node:url"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 // Spec 099d. The paper of the bag of a phone delivery.
@@ -174,6 +177,55 @@ describe("bag slip", () => {
 		const doc = new DOMParser().parseFromString(text, "text/html")
 		expect(html).toBe("blob:x")
 		expect(texts(doc, ".item")).toEqual(["2 lb x Rice", "2 x Soda"])
+	})
+
+	const ID_LINE = "PEDIR ID 21+ / CHECK ID 21+"
+	const check = { groups: ["Group A"], age: 21 }
+	const plain = item({ item_group: "Group B" })
+	const strong = item({ item_group: "Group A" })
+	const boxes = (tickets, idCheck) =>
+		texts(
+			page(order({ tickets: tickets.map((items) => ({ items })) }), { ...TEXTS, idCheck }),
+			".unpaid",
+		)
+
+	it("Q8 an order with an id-check group says so under the not paid box", () => {
+		const unpaid = "FALTA COBRAR / NOT PAID"
+		expect(boxes([[plain, strong]], check)).toEqual([unpaid, ID_LINE])
+		// only in what was added later
+		expect(boxes([[plain], [strong]], check)).toEqual([unpaid, ID_LINE])
+		expect(boxes([[strong]], { ...check, age: 18 })).toEqual([unpaid, "PEDIR ID 18+ / CHECK ID 18+"])
+		for (const [tickets, idCheck] of [
+			[[[plain]], check],
+			[[[strong]], undefined],
+			[[[strong]], { groups: [], age: 21 }],
+			[[[item()]], check],
+			[[[item({ item_group: "group a" })]], check],
+		]) {
+			expect(boxes(tickets, idCheck)).toEqual([unpaid])
+		}
+	})
+
+	it("Q9 the settings of the register reach the paper", () => {
+		const here = dirname(fileURLToPath(import.meta.url))
+		const sale = readFileSync(resolve(here, "../pages/POSSale.vue"), "utf8").replace(/\r\n/g, "\n")
+		const start = sale.indexOf("function bagTexts(")
+		const bagTexts = new Function(
+			"phoneOrders",
+			"orderNumber",
+			"formatCurrencyUtil",
+			"shiftStore",
+			"__",
+			`${sale.slice(start, sale.indexOf("\n}", start) + 2)}\nreturn bagTexts`,
+		)(
+			{ idCheckGroups: ["Group A"], idCheckAge: 25 },
+			() => "#1",
+			() => "1.00",
+			{},
+			(text) => text,
+		)
+		const listed = order({ tickets: [{ items: [strong] }] })
+		expect(texts(page(listed, bagTexts(listed)), ".unpaid")[1]).toBe("PEDIR ID 25+ / CHECK ID 25+")
 	})
 
 	it("Q6 an extra is indented under its dish and a weight carries its unit", () => {

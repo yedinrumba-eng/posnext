@@ -99,6 +99,43 @@ describe("the session of the cashier ends", () => {
 	})
 })
 
+describe("the id-check settings of the register", () => {
+	const settings = (over) => ({ ...list("a"), ...over })
+	const read = async (store, answer) => {
+		get.mockResolvedValue(answer)
+		await store.refreshNow("P", false)
+		return [store.idCheckGroups, store.idCheckAge]
+	}
+
+	it("S7: kept as sent; missing or malformed gives no group and 21", async () => {
+		const store = usePhoneOrdersStore()
+		const good = settings({ id_check_groups: ["Group A"], id_check_age: 18 })
+		expect(await read(store, good)).toEqual([["Group A"], 18])
+		expect(await read(store, list("a"))).toEqual([[], 21])
+		for (const id_check_groups of ["Group A", ["Group A", 1], null, {}]) {
+			expect((await read(store, settings({ id_check_groups })))[0]).toEqual([])
+		}
+		for (const id_check_age of [17, 100, 20.5, "30", null]) {
+			expect((await read(store, settings({ id_check_age })))[1]).toBe(21)
+		}
+		expect(await read(store, settings({ id_check_age: 99 }))).toEqual([[], 99])
+	})
+
+	it("S8: a 403, a 404 and the end of the session drop them", async () => {
+		const store = usePhoneOrdersStore()
+		const good = settings({ id_check_groups: ["Group A"], id_check_age: 30 })
+		for (const status of [403, 404]) {
+			await read(store, good)
+			get.mockRejectedValue(Object.assign(new Error("off"), { response: { status } }))
+			await store.refreshNow("P", false)
+			expect([store.idCheckGroups, store.idCheckAge]).toEqual([[], 21])
+		}
+		await read(store, good)
+		endSession()
+		expect([store.idCheckGroups, store.idCheckAge]).toEqual([[], 21])
+	})
+})
+
 describe("every end of a session", () => {
 	it("S5: a dead session ends it before going to Login", () => {
 		const main = readFileSync(fileURLToPath(new URL("../main.js", import.meta.url)), "utf8")

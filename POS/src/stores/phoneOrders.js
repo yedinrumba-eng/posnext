@@ -10,6 +10,13 @@ import { computed, ref } from "vue"
 const queuedOrders = (pending) =>
 	(pending ?? []).map((entry) => entry?.data?.korvex_phone_order).filter(Boolean)
 
+// The age asked for when the server does not say one
+const ID_CHECK_AGE = 21
+const groupNames = (value) =>
+	Array.isArray(value) && value.every((name) => typeof name === "string") ? value : []
+const idAge = (value) =>
+	Number.isInteger(value) && value >= 18 && value <= 99 ? value : ID_CHECK_AGE
+
 // A send without an answer is given up after this long; the same uuid avoids a second slip
 export const SEND_TIMEOUT_MS = 20000
 
@@ -31,6 +38,9 @@ export const usePhoneOrdersStore = defineStore("phoneOrders", () => {
 	const enabled = ref(false)
 	const maxAgeHours = ref(0)
 	const deliveryMinCents = ref(0)
+	// the item groups whose bag slip asks for an id, and the age it names
+	const idCheckGroups = ref([])
+	const idCheckAge = ref(ID_CHECK_AGE)
 	// what the server listed, and the ones already charged in a queued sale (spec 099c3)
 	const listed = ref([])
 	const queued = ref([])
@@ -89,6 +99,8 @@ export const usePhoneOrdersStore = defineStore("phoneOrders", () => {
 			enabled.value = result.enabled
 			maxAgeHours.value = result.max_age_hours ?? 0
 			deliveryMinCents.value = result.delivery_min_cents ?? 0
+			idCheckGroups.value = groupNames(result.id_check_groups)
+			idCheckAge.value = idAge(result.id_check_age)
 			listed.value = result.orders
 			kitchen.value = Array.isArray(result.kitchen) ? result.kitchen : []
 			return result.orders
@@ -98,6 +110,8 @@ export const usePhoneOrdersStore = defineStore("phoneOrders", () => {
 			if (turn < shown || (status !== 403 && status !== 404)) return null
 			shown = turn
 			enabled.value = false
+			idCheckGroups.value = []
+			idCheckAge.value = ID_CHECK_AGE
 			listed.value = []
 			kitchen.value = []
 			return null
@@ -294,6 +308,8 @@ export const usePhoneOrdersStore = defineStore("phoneOrders", () => {
 		enabled.value = false
 		maxAgeHours.value = 0
 		deliveryMinCents.value = 0
+		idCheckGroups.value = []
+		idCheckAge.value = ID_CHECK_AGE
 		listed.value = []
 		queued.value = []
 		kitchen.value = []
@@ -314,6 +330,8 @@ export const usePhoneOrdersStore = defineStore("phoneOrders", () => {
 		enabled,
 		maxAgeHours,
 		deliveryMinCents,
+		idCheckGroups,
+		idCheckAge,
 		orders,
 		kitchen,
 		pendingSend,
