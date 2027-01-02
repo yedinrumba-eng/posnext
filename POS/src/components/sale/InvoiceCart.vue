@@ -1200,6 +1200,17 @@
 					<span>{{ __("Hold", null, "order") }}</span>
 				</button>
 			</div>
+
+			<!-- Phone order: to the kitchen now, charged later (spec 099c) -->
+			<button
+				v-if="showSendToKitchen"
+				data-test="send-to-kitchen"
+				type="button"
+				@click="$emit('send-to-kitchen')"
+				class="w-full min-h-[48px] mt-1.5 py-1.5 px-3 rounded-lg border border-amber-500 bg-amber-50 font-bold text-xs leading-tight text-center text-amber-900 hover:bg-amber-100 active:bg-amber-200 touch-manipulation"
+			>
+				{{ __("Send to kitchen, pay later") }}
+			</button>
 		</div>
 
 		<!-- Edit Item Dialog -->
@@ -1313,6 +1324,8 @@ const props = defineProps({
 	minimumAge: { type: Number, default: 0 },
 	// Whether tapping a line opens the options window (spec 085b): the rule of the page
 	opensOptions: { type: Function, default: () => false },
+	// Phone orders (spec 099c): the page decides with `canSendPhone`
+	showSendToKitchen: { type: Boolean, default: false },
 });
 
 // One card per dish: its linked extras are listed inside it (spec 085b).
@@ -1358,6 +1371,7 @@ const emit = defineEmits([
 	"show-return", // () - Open return invoice dialog
 	"close-shift", // () - Close current shift
 	"show-app-orders", // () - Open app orders dialog
+	"send-to-kitchen", // () - Open the phone order window (spec 099c)
 	// "create-sales-order", // () - Create Sales Order // Removed as per instruction
 ]);
 

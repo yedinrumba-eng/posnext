@@ -418,6 +418,8 @@
 								@show-return="openReturnDialog"
 								@close-shift="handleCloseShift()"
 								@show-app-orders="uiStore.showAppOrdersDialog = true"
+								:show-send-to-kitchen="showSendToKitchen"
+								@send-to-kitchen="handleSendToKitchen"
 							/>
 						</div>
 					</keep-alive>
@@ -666,6 +668,23 @@
 				@update:model-value="(open) => open || closeAgeCheck()"
 				@confirm="confirmAge"
 				@remove="removeRestricted"
+			/>
+
+			<!-- Send to kitchen, pay later (spec 099c) -->
+			<PhoneOrderSendDialog
+				:show="phoneSendOpen"
+				:total="phoneTotal"
+				:currency="shiftStore.profileCurrency"
+				:open-orders="phoneAddable"
+				:has-kitchen="hasKitchenLines(cartStore.invoiceItems, kitchenBand.kitchenItemGroups)"
+				:delivery-short-cents="deliveryShort(cartStore.invoiceItems, phoneOrders.deliveryMinCents)"
+				:delivery-min-cents="phoneOrders.deliveryMinCents"
+				:busy="phoneOrders.sending"
+				:unsure="phoneOrders.pendingSend?.unsure === true"
+				:error="phoneSendError"
+				:offline="offlineStore.isOffline"
+				@update:show="phoneSendOpen = $event"
+				@send="handlePhoneSend"
 			/>
 
 			<!-- New product at the register (spec 086b) -->
@@ -1173,7 +1192,17 @@ import { finishWithoutReceipt, printDrawerSlip } from "@/utils/drawerSlip";
 import { useQuantityOffersStore } from "@/stores/quantityOffers";
 import { useGiftOffersStore } from "@/stores/giftOffers";
 import { isWindowOpen } from "@/utils/scanCatcher";
-import { offlineKitchenRows, serverKitchenRows } from "@/utils/kitchenOrder";
+import { hasKitchenLines, offlineKitchenRows, serverKitchenRows } from "@/utils/kitchenOrder";
+import PhoneOrderSendDialog from "@/components/sale/PhoneOrderSendDialog.vue";
+import { usePhoneOrdersStore } from "@/stores/phoneOrders";
+import {
+	addableOrders,
+	canSendPhone,
+	deliveryShort,
+	orderNumber,
+	phoneLines,
+	phoneReasonKey,
+} from "@/utils/phoneOrders";
 import { useCashierSwitch } from "@/composables/useCashierSwitch";
 import { useWidthObserver } from "@/composables/useWidthObserver";
 
@@ -1184,6 +1213,7 @@ const uiStore = usePOSUIStore();
 const offlineStore = usePOSSyncStore();
 const kitchenBand = useKitchenBandStore();
 const appOrders = useAppOrdersStore();
+const phoneOrders = usePhoneOrdersStore();
 const itemOptions = useItemOptionsStore();
 itemOptions.load(offlineStore.isOffline);
 // New products at the register (spec 086b): asked for each POS Profile
@@ -1462,6 +1492,7 @@ async function tick() {
 	}
 	await kitchenBand.poll(cartStore.posOpeningShift, offlineStore.isOffline);
 	await appOrders.poll(offlineStore.isOffline);
+	await phoneOrders.poll(shiftStore.profileName, offlineStore.isOffline);
 	await itemOptions.poll(offlineStore.isOffline);
 	await ageCheck.poll(offlineStore.isOffline);
 	await quantityOffers.poll(offlineStore.isOffline);
@@ -2817,6 +2848,92 @@ async function handleSaveDraft() {
 		cartStore.clearCart();
 		// Reset cart hash when cart is saved as draft and cleared
 		previousCartHash = "";
+	}
+}
+
+// Phone orders (spec 099c): to the kitchen now, charged later
+const phoneSendOpen = ref(false);
+const phoneSendError = ref("");
+const showSendToKitchen = computed(() =>
+	canSendPhone({
+		enabled: phoneOrders.enabled,
+		items: cartStore.invoiceItems,
+		groups: kitchenBand.kitchenItemGroups,
+		targetDoctype: cartStore.targetDoctype,
+		appOrder: cartStore.appOrder,
+		// the cart does not load phone orders yet (spec 099c3)
+		phoneOrder: cartStore.phoneOrder,
+		orders: phoneOrders.orders,
+		unsure: phoneOrders.pendingSend?.unsure === true,
+	})
+);
+const phoneAddable = computed(() => addableOrders(phoneOrders.orders));
+// A send without an answer travels with its own total, whatever the cart says now
+const phoneTotal = computed(() =>
+	phoneOrders.pendingSend
+		? phoneOrders.pendingSend.payload.quoted_cents / 100
+		: cartStore.grandTotal
+);
+
+// No customer, payment or ID here: those are asked when charging (D-099c.5)
+function handleSendToKitchen() {
+	if (scansPending()) return;
+	if (scanQueue.holds > 0) {
+		showWarning(__("The last sale is still being saved. Wait a moment."));
+		return;
+	}
+	if (offlineStore.isOffline) {
+		showWarning(
+			__("No internet. This order cannot be sent or saved as pending. Tell the kitchen in person.")
+		);
+		return;
+	}
+	phoneSendError.value = "";
+	phoneSendOpen.value = true;
+}
+
+async function handlePhoneSend(choice) {
+	if (offlineStore.isOffline) return;
+	phoneSendError.value = "";
+	const request = phoneOrders.send(() => ({
+		pos_profile: shiftStore.profileName,
+		pos_opening_shift: shiftStore.currentShift?.name,
+		fulfillment: choice.fulfillment,
+		order_type: choice.order_type,
+		lines: phoneLines(cartStore.invoiceItems),
+		quoted_cents: Math.round(cartStore.grandTotal * 100),
+		customer_name: choice.customer_name,
+		add_to: choice.add_to,
+	}));
+	// the body that is travelling: a retry sends the first one again
+	const sent = phoneOrders.pendingSend?.payload;
+	const result = await request;
+	if (result.status === "busy" || result.status === "unsure") return;
+	if (result.status !== "ok") {
+		const key = phoneReasonKey(result.status);
+		phoneSendError.value = __(key);
+		return;
+	}
+	phoneSendOpen.value = false;
+	// a cart that changed since that body was sent stays
+	if (JSON.stringify(phoneLines(cartStore.invoiceItems)) === JSON.stringify(sent.lines)) {
+		const draftIdToDelete = cartStore.currentDraftId;
+		cartStore.clearCart();
+		previousCartHash = "";
+		if (draftIdToDelete) draftsStore.deleteDraft(draftIdToDelete);
+	}
+	if (!sent.add_to) {
+		showSuccess(__("Sent to the kitchen. It stays in Phone orders until you charge it."));
+		return;
+	}
+	const number = orderNumber(result.order);
+	const added = result.order.tickets?.find((ticket) => ticket.request_id === sent.request_id);
+	if (added?.reason === "no_kitchen_lines") {
+		showWarning(
+			__("Added to order {0}. The kitchen gets no slip: put it in the bag yourself.", [number])
+		);
+	} else {
+		showSuccess(__("Added to order {0}.", [number]));
 	}
 }
 
