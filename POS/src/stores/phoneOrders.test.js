@@ -325,4 +325,66 @@ describe("phoneOrders store", () => {
 			vi.useRealTimers()
 		}
 	})
+
+	// Spec 099d
+	const LEFT = { ...ORDER, left_at: "2027-01-01 18:20:00" }
+
+	it("M2: two taps make one call, and ok puts the order of the server in the list", async () => {
+		const store = await listed()
+		impl.get.mockClear()
+		let answer
+		impl.post.mockReturnValue(new Promise((resolve) => (answer = resolve)))
+		const first = store.markLeft("r1")
+		await expect(store.markLeft("r1")).resolves.toEqual({ status: "busy" })
+		expect(store.busy).toEqual(["r1"])
+		answer({ status: "ok", order: LEFT })
+		await expect(first).resolves.toEqual({ status: "ok", order: LEFT })
+		expect(impl.post.mock.calls).toEqual([
+			["korvexcio.bodega.phone_order_api.mark_phone_order_left", { pos_profile: "P", order: "r1" }],
+		])
+		expect(store.orders).toEqual([LEFT])
+		expect(impl.get).not.toHaveBeenCalled()
+		expect(store.busy).toEqual([])
+	})
+
+	it("M4: a lost answer is failed; the second tap shows the time the server kept", async () => {
+		const store = await listed()
+		for (const failure of [new Error("offline"), httpError(403), httpError(503)]) {
+			impl.post.mockRejectedValueOnce(failure)
+			await expect(store.markLeft("r1")).resolves.toEqual({ status: "failed" })
+			expect(store.orders).toEqual([ORDER])
+			expect(store.busy).toEqual([])
+		}
+		for (const answer of [{ status: "failed" }, { status: "ok" }, undefined]) {
+			impl.post.mockResolvedValueOnce(answer)
+			await expect(store.markLeft("r1")).resolves.toEqual({ status: "failed" })
+		}
+		impl.post.mockResolvedValueOnce({ status: "ok", order: LEFT })
+		await store.markLeft("r1")
+		expect(store.orders[0].left_at).toBe("2027-01-01 18:20:00")
+
+		vi.useFakeTimers()
+		try {
+			impl.post.mockReturnValueOnce(new Promise(() => {}))
+			const silent = store.markLeft("r1")
+			await vi.advanceTimersByTimeAsync(SEND_TIMEOUT_MS)
+			await expect(silent).resolves.toEqual({ status: "failed" })
+			expect(store.busy).toEqual([])
+		} finally {
+			vi.useRealTimers()
+		}
+	})
+
+	it("M5: a reason of the server comes back and the list is read again", async () => {
+		for (const status of ["not_open", "not_delivery"]) {
+			setActivePinia(createPinia())
+			const store = await listed()
+			impl.get.mockClear()
+			impl.get.mockResolvedValue({ ...LIST, orders: [] })
+			impl.post.mockResolvedValueOnce({ status })
+			await expect(store.markLeft("r1")).resolves.toEqual({ status })
+			expect(impl.get).toHaveBeenCalledTimes(1)
+			expect(store.orders).toEqual([])
+		}
+	})
 })
