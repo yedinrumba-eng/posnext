@@ -9,6 +9,7 @@ import {
 	listCents,
 	orderNumber,
 	phoneLines,
+	phoneNotices,
 	phoneReasonKey,
 } from "./phoneOrders"
 
@@ -106,6 +107,7 @@ describe("phone order rules", () => {
 			below_minimum:
 				"This order is below the delivery minimum. Add something or choose Pick up.",
 			already_left: "That order already left. Make a new order.",
+			too_many_tickets: "This order cannot take more additions. Make a new order.",
 			bad_request: other,
 			failed: other,
 			refused: other,
@@ -141,5 +143,84 @@ describe("phone order rules", () => {
 		expect(deliveryShort([dish({ price_list_rate: 9.99 })], 1000)).toBe(1)
 		expect(deliveryShort([dish({ price_list_rate: 10 })], 1000)).toBe(0)
 		expect(deliveryShort([], 0)).toBe(0)
+	})
+})
+
+describe("notices before charging a phone order", () => {
+	const asked = (item_code, qty, item_group = "Kitchen") => ({
+		item_code,
+		item_name: `Name ${item_code}`,
+		item_group,
+		qty,
+	})
+	const inCart = (item_code, quantity, item_group = "Kitchen") => ({
+		item_code,
+		item_name: `Name ${item_code}`,
+		item_group,
+		quantity,
+	})
+	const order = {
+		quoted_cents: 1250,
+		tickets: [
+			{ status: "Enviado", items: [asked("DISH", 1)] },
+			{ status: "Enviado", items: [asked("DISH", 1), asked("SODA", 1, "Drinks")] },
+		],
+	}
+	const same = [inCart("DISH", 2), inCart("SODA", 1, "Drinks")]
+	const notices = (items, total = 12.5) => phoneNotices({ order, items, groups: ["Kitchen"], total })
+
+	it("N1: the total changed from one cent", () => {
+		expect(notices(same)).toEqual({ totalChanged: false, sameItems: true, added: [], removed: [] })
+		expect(notices(same, 12.500000001).totalChanged).toBe(false)
+		expect(notices(same, 12.51).totalChanged).toBe(true)
+		expect(notices(same, 12.49).totalChanged).toBe(true)
+		expect(notices(same, 12.51).sameItems).toBe(true)
+	})
+
+	it("N2: an added dish is named; an added store item is not", () => {
+		expect(notices([inCart("DISH", 3), same[1]]).added).toEqual(["Name DISH"])
+		expect(notices([...same, inCart("OTHER", 1)]).added).toEqual(["Name OTHER"])
+		const soda = notices([inCart("DISH", 2), inCart("SODA", 2, "Drinks")])
+		expect(soda).toMatchObject({ sameItems: false, added: [], removed: [] })
+	})
+
+	it("N3: a removed dish is named", () => {
+		expect(notices([inCart("DISH", 1), same[1]])).toMatchObject({
+			sameItems: false,
+			added: [],
+			removed: ["Name DISH"],
+		})
+		expect(notices([same[1]]).removed).toEqual(["Name DISH"])
+		expect(notices([same[0]])).toMatchObject({ sameItems: false, removed: [] })
+	})
+
+	it("N4: a ticket that never reached the kitchen goes with the charge, and a changed total stays apart", () => {
+		const late = { ...order, tickets: [order.tickets[0], { ...order.tickets[1], status: "No aplica" }] }
+		const found = phoneNotices({ order: late, items: same, groups: ["Kitchen"], total: 11 })
+		expect(found).toEqual({
+			totalChanged: true,
+			sameItems: true,
+			added: ["Name DISH"],
+			removed: [],
+		})
+	})
+
+	it("every text of spec 099c3 is in the Spanish file", () => {
+		const keys = [
+			"Clear the cart first to charge a phone order.",
+			"That phone order is no longer open. The list was updated.",
+			"Charging phone order {0}",
+			"Put back",
+			"Not loaded: {0}. Add them by hand.",
+			"This phone order is already saved. Tap Put back instead.",
+			"The customer was told {0}. Today it is {1}. Charge {1}.",
+			"New for the kitchen, it goes out when you charge: {0}",
+			"Removed: {0}. Tell the kitchen in person.",
+			"The bag slip said {0}. Today the system charges {1}. Charge {1}: the shift will close {2} off. The owner sees both totals.",
+			"Phone orders not charged: {0}. You can close the shift. They stay open for the next one.",
+			"And {0} more",
+			"Out for delivery, not charged: {0}. You can close the shift. The money goes to the shift that charges it.",
+		]
+		for (const key of keys) expect(csv, key).toContain(`\n"${key}","`)
 	})
 })
