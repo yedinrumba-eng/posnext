@@ -116,6 +116,7 @@ export const usePOSCartStore = defineStore("posCart", () => {
 		rebuildIncrementalCache,
 		saveDraft,
 		ageClaim,
+		phoneOrder,
 		setQuantityOffers,
 		offerRows,
 		offerClaimNow,
@@ -258,6 +259,16 @@ export const usePOSCartStore = defineStore("posCart", () => {
 		}
 	}
 
+	// One block of a phone order (spec 099c3): the prices are the ones of today, without a stock
+	// check, like an app order
+	function addPhoneBlock(item, extraItems, quantity, currentProfile = null) {
+		addItem(item, quantity, true, currentProfile)
+		const line = findCartItem(item.item_code, item.uom || item.stock_uom, lineKey(item))
+		if (line && extraItems?.length && extrasOf(invoiceItems.value, line).length === 0) {
+			setDishExtras(line, extraItems)
+		}
+	}
+
 	function clearCart() {
 		// Cancel any pending offer processing
 		debouncedProcessOffers.cancel()
@@ -283,7 +294,8 @@ export const usePOSCartStore = defineStore("posCart", () => {
 	}
 
 	function setTargetDoctype(doctype) {
-		targetDoctype.value = doctype
+		// a phone order is charged, never turned into a Sales Order (spec 099c3)
+		targetDoctype.value = phoneOrder.value ? "Sales Invoice" : doctype
 	}
 
 	const deliveryDate = ref("")
@@ -330,6 +342,13 @@ export const usePOSCartStore = defineStore("posCart", () => {
 	// Age check of this sale (spec 090b)
 	function setAgeClaim(value) {
 		ageClaim.value = value
+	}
+
+	// The phone order in this cart (spec 099c3): the gift is decided again with its hour
+	function setPhoneOrder(value) {
+		phoneOrder.value = value
+		if (value) targetDoctype.value = "Sales Invoice"
+		refreshGift()
 	}
 
 	async function submitInvoice() {
@@ -1867,6 +1886,11 @@ export const usePOSCartStore = defineStore("posCart", () => {
 		setAppOrder,
 		ageClaim,
 		setAgeClaim,
+
+		// Phone order being charged (spec 099c3)
+		phoneOrder,
+		setPhoneOrder,
+		addPhoneBlock,
 
 		// Quantity offers (spec 092b)
 		setOfferList,

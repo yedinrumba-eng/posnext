@@ -303,6 +303,31 @@
 							</div>
 						</div>
 
+						<!-- Phone order notices (spec 099c3) -->
+						<div v-if="phoneNotice" class="flex flex-col gap-1 px-3 empty:hidden">
+							<div
+								v-if="phoneTotalText"
+								data-test="phone-total-notice"
+								class="my-1 bg-yellow-50 border border-yellow-200 rounded-lg px-3 py-2 text-sm text-yellow-800"
+							>
+								{{ phoneTotalText }}
+							</div>
+							<div
+								v-if="phoneNotice.added.length > 0"
+								data-test="phone-added"
+								class="my-1 bg-yellow-50 border border-yellow-200 rounded-lg px-3 py-2 text-sm text-yellow-800"
+							>
+								{{ __("New for the kitchen, it goes out when you charge: {0}", [phoneNotice.added.map(itemLabel).join(", ")]) }}
+							</div>
+							<div
+								v-if="phoneNotice.removed.length > 0"
+								data-test="phone-removed"
+								class="my-1 bg-yellow-50 border border-yellow-200 rounded-lg px-3 py-2 text-sm text-yellow-800"
+							>
+								{{ __("Removed: {0}. Tell the kitchen in person.", [phoneNotice.removed.map(itemLabel).join(", ")]) }}
+							</div>
+						</div>
+
 						<!-- Payment Status - Two Equal Halves -->
 						<div class="border-t border-gray-200">
 							<div class="grid grid-cols-2 divide-x divide-gray-200">
@@ -827,6 +852,7 @@ import { appTotalNotice, isShownMethod, pickDefaultMethod, visiblePaymentMethods
 import { formatCurrency as formatCurrencyUtil, getCurrencySymbol } from "@/utils/currency"
 import { getPaymentIcon } from "@/utils/payment"
 import { itemLabel } from "@/utils/itemLabel"
+import { phoneNotices } from "@/utils/phoneOrders"
 import { offlineWorker } from "@/utils/offline/workerClient"
 import { logger } from "@/utils/logger"
 import { Dialog, createResource, call } from "frappe-ui"
@@ -849,6 +875,11 @@ const props = defineProps({
 	appOrderMissing: {
 		type: Array,
 		default: () => [],
+	},
+	// Phone order in this cart (spec 099c3): already in the kitchen
+	phoneOrder: {
+		type: Object,
+		default: null,
 	},
 	driverCardMode: {
 		type: String,
@@ -947,8 +978,36 @@ const isSalesOrder = computed(() => props.targetDoctype === "Sales Order")
 // To go / Dine in question: only for a Sales Invoice with kitchen lines (spec 031b2)
 const kitchenOrderType = ref(DEFAULT_ORDER_TYPE)
 const showKitchenChoice = computed(() =>
-	props.targetDoctype === "Sales Invoice" && hasKitchenLines(props.items, props.kitchenItemGroups) && !props.appOrder
+	props.targetDoctype === "Sales Invoice" && hasKitchenLines(props.items, props.kitchenItemGroups) && !props.appOrder && !props.phoneOrder
 )
+
+// Phone order notices (spec 099c3)
+// an order known only by its id has nothing to compare with
+const phoneNotice = computed(() =>
+	props.phoneOrder?.tickets
+		? phoneNotices({
+				order: props.phoneOrder,
+				items: props.items,
+				groups: props.kitchenItemGroups,
+				total: props.grandTotal,
+			})
+		: null,
+)
+const phoneTotalText = computed(() => {
+	if (!phoneNotice.value?.totalChanged) return ""
+	const quoted = props.phoneOrder.quoted_cents
+	const told = formatCurrency(quoted / 100)
+	const today = formatCurrency(props.grandTotal)
+	// out with the same items: the slip already said a total (D-099c3.7)
+	if (props.phoneOrder.left_at && phoneNotice.value.sameItems) {
+		const off = formatCurrency(Math.abs(Math.round(props.grandTotal * 100) - quoted) / 100)
+		return __(
+			"The bag slip said {0}. Today the system charges {1}. Charge {1}: the shift will close {2} off. The owner sees both totals.",
+			[told, today, off],
+		)
+	}
+	return __("The customer was told {0}. Today it is {1}. Charge {1}.", [told, today])
+})
 
 // Column refs for height matching
 const rightColumnRef = ref(null)

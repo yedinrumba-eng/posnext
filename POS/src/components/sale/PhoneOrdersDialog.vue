@@ -113,6 +113,14 @@
 								</p>
 							</div>
 							<div class="flex w-40 shrink-0 flex-col gap-2">
+								<!-- Without internet too, left or not (spec 099c3) -->
+								<button
+									data-test="phone-charge" type="button" :disabled="!canCharge || busy.includes(order.request_id)"
+									class="min-h-[48px] rounded-lg bg-blue-600 px-2 py-1 text-base font-semibold leading-tight text-white disabled:opacity-50"
+									@click="emit('charge', order)"
+								>
+									{{ __("Charge") }}
+								</button>
 								<!-- They work without internet: the bag does not wait (spec 099d) -->
 								<template v-if="order.fulfillment === 'delivery'">
 									<button
@@ -158,12 +166,14 @@ const props = defineProps({
 	maxAgeHours: { type: Number, default: 0 },
 	currency: { type: String, default: "USD" },
 	offline: Boolean,
+	// off while the cart makes something else than a Sales Invoice (spec 099c3)
+	canCharge: { type: Boolean, default: true },
 	// ids of the orders with a call in flight
 	busy: { type: Array, default: () => [] },
 })
 
 // `void` carries { order, reason, foodMade, done }: the register answers with done(result)
-const emit = defineEmits(["update:show", "void", "left", "reprint"])
+const emit = defineEmits(["update:show", "void", "left", "reprint", "charge"])
 
 // the order being voided, as it was when the form opened
 const voiding = ref(null)

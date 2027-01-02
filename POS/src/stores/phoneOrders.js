@@ -5,6 +5,10 @@ import { PHONE_METHOD } from "@/utils/phoneOrders"
 import { defineStore } from "pinia"
 import { computed, ref } from "vue"
 
+// The orders with a sale waiting in the offline queue: only the uuid is read
+const queuedOrders = (pending) =>
+	(pending ?? []).map((entry) => entry?.data?.korvex_phone_order).filter(Boolean)
+
 // A send without an answer is given up after this long; the same uuid avoids a second slip
 export const SEND_TIMEOUT_MS = 20000
 
@@ -26,7 +30,18 @@ export const usePhoneOrdersStore = defineStore("phoneOrders", () => {
 	const enabled = ref(false)
 	const maxAgeHours = ref(0)
 	const deliveryMinCents = ref(0)
-	const orders = ref([])
+	// what the server listed, and the ones already charged in a queued sale (spec 099c3)
+	const listed = ref([])
+	const queued = ref([])
+	const orders = computed({
+		get: () =>
+			queued.value.length === 0
+				? listed.value
+				: listed.value.filter((order) => !queued.value.includes(order.request_id)),
+		set: (value) => {
+			listed.value = value
+		},
+	})
 	const kitchen = ref([])
 	// A send without an answer keeps its uuid and body: the server never doubles it (D-099c.2)
 	const pendingSend = ref(null)
@@ -70,7 +85,7 @@ export const usePhoneOrdersStore = defineStore("phoneOrders", () => {
 			enabled.value = result.enabled
 			maxAgeHours.value = result.max_age_hours ?? 0
 			deliveryMinCents.value = result.delivery_min_cents ?? 0
-			orders.value = result.orders
+			listed.value = result.orders
 			kitchen.value = Array.isArray(result.kitchen) ? result.kitchen : []
 			return result.orders
 		} catch (error) {
@@ -79,24 +94,48 @@ export const usePhoneOrdersStore = defineStore("phoneOrders", () => {
 			if (turn < shown || (status !== 403 && status !== 404)) return null
 			shown = turn
 			enabled.value = false
-			orders.value = []
+			listed.value = []
 			kitchen.value = []
 			return null
 		}
 	}
 
 	async function refreshNow(posProfile, isOffline) {
-		if (isOffline || !posProfile) return
+		if (!posProfile) return
+		// another cashier's profile: nothing of the one before stays, not even a late answer
+		if (profile && profile !== posProfile) {
+			listed.value = []
+			kitchen.value = []
+			shown = ++asked
+			profile = posProfile
+		}
+		if (isOffline) return
 		profile = posProfile
 		await readList(posProfile)
 	}
 
 	const poll = (posProfile, isOffline) => refreshNow(posProfile, isOffline)
 
+	// The offline queue changed. A queued order is hidden at once. One that left the queue waits for
+	// one read, so a synced sale never shows it again; without internet it comes back as it is
+	let queueTurn = 0
+	async function followQueue(pending, posProfile, isOffline) {
+		const ids = queuedOrders(pending)
+		const turn = ++queueTurn
+		queued.value = [...new Set([...queued.value, ...ids])]
+		if (queued.value.some((id) => !ids.includes(id))) {
+			await withLimit(refreshNow(posProfile, isOffline)).catch(() => {})
+		}
+		if (turn === queueTurn) queued.value = ids
+	}
+
+	// An order as listed, also when a queued sale hides it
+	const find = (id) => listed.value.find((order) => order.request_id === id) ?? null
+
 	function keepOrder(order) {
-		const at = orders.value.findIndex((entry) => entry.request_id === order.request_id)
-		orders.value =
-			at < 0 ? [...orders.value, order] : orders.value.map((entry, i) => (i === at ? order : entry))
+		const at = listed.value.findIndex((entry) => entry.request_id === order.request_id)
+		listed.value =
+			at < 0 ? [...listed.value, order] : listed.value.map((entry, i) => (i === at ? order : entry))
 		// a list asked before this answer does not have it
 		shown = ++asked
 	}
@@ -166,7 +205,7 @@ export const usePhoneOrdersStore = defineStore("phoneOrders", () => {
 	// A closed order leaves the list even if the next read fails. A voided one takes its tickets too;
 	// a charged one keeps them in the band
 	function dropOrder(id, voided) {
-		orders.value = orders.value.filter((order) => order.request_id !== id)
+		listed.value = listed.value.filter((order) => order.request_id !== id)
 		if (voided) kitchen.value = kitchen.value.filter((row) => row.phone_order !== id)
 		shown = ++asked
 	}
@@ -246,6 +285,8 @@ export const usePhoneOrdersStore = defineStore("phoneOrders", () => {
 		sending,
 		poll,
 		refreshNow,
+		followQueue,
+		find,
 		send,
 	}
 })

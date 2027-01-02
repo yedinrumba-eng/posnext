@@ -63,7 +63,46 @@ export function orderNumber(order) {
 		.join(" + ")
 }
 
-const CANNOT_ADD = "One product cannot go in a phone order. Remove it and try again."
+// Units by item code, in thousandths, with the name and group of the first line
+function byCode(lines, field) {
+	const totals = new Map()
+	for (const line of lines) {
+		const entry = totals.get(line.item_code) ?? {
+			units: 0,
+			name: line.item_name || line.item_code,
+			group: line.item_group,
+		}
+		entry.units += scaled(line[field], 1000)
+		totals.set(line.item_code, entry)
+	}
+	return totals
+}
+
+// Notices before charging (spec 099c3): the cart against what was ordered and what was told.
+// `added` and `removed` follow the server: kitchen dishes, by quantity of each code
+export function phoneNotices({ order, items, groups, total }) {
+	const tickets = order.tickets ?? []
+	const linesOf = (list) => list.flatMap((ticket) => ticket.items ?? [])
+	const asked = byCode(linesOf(tickets), "qty")
+	// a ticket that does not apply never reached the kitchen
+	const reached = byCode(linesOf(tickets.filter((ticket) => ticket.status !== "No aplica")), "qty")
+	const cart = byCode(items, "quantity")
+	const units = (totals, code) => totals.get(code)?.units ?? 0
+	const more = (from, than) =>
+		[...from]
+			.filter(([code, entry]) => groups?.includes(entry.group) && entry.units > units(than, code))
+			.map(([, entry]) => entry.name)
+
+	return {
+		totalChanged: Math.abs(scaled(total, 100) - order.quoted_cents) >= 1,
+		sameItems:
+			cart.size === asked.size && [...cart].every(([code, entry]) => entry.units === units(asked, code)),
+		added: more(cart, reached),
+		removed: more(asked, cart),
+	}
+}
+
+const CANNOT_ADD ="One product cannot go in a phone order. Remove it and try again."
 const NOT_SENT = "The order was not sent. Tell the kitchen in person."
 const REASONS = new Map([
 	["too_many_open", "There are too many open phone orders. Charge or void one first."],
@@ -79,6 +118,7 @@ const REASONS = new Map([
 	["shift_closed", "The shift is closed. Open it and try again."],
 	["below_minimum", "This order is below the delivery minimum. Add something or choose Pick up."],
 	["already_left", "That order already left. Make a new order."],
+	["too_many_tickets", "This order cannot take more additions. Make a new order."],
 ])
 
 // English key of the text for a reason of the server; the caller translates it

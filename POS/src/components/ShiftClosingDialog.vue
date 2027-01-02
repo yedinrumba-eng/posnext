@@ -19,6 +19,9 @@
             </Button>
           </div>
 
+          <!-- Phone orders not charged (spec 099c3) -->
+          <UnpaidPhoneOrders v-if="!showSuccessReport" :orders="phoneOrders.orders" />
+
           <!-- Shift Summary Header (hidden in entry mode when hideExpectedAmount is enabled) -->
           <div v-if="shouldShowSummary" class="bg-white border border-gray-200 rounded-lg p-3 md:p-6 shadow-sm">
             <div class="flex flex-col sm:flex-row justify-start items-start gap-3 mb-3 md:mb-6">
@@ -514,8 +517,11 @@ import { storeToRefs } from "pinia"
 import { useShift } from "../composables/useShift"
 import { useFormatters } from "../composables/useFormatters"
 import { usePOSSettingsStore } from "../stores/posSettings"
+import { usePOSShiftStore } from "../stores/posShift"
 import { usePOSSyncStore } from "../stores/posSync"
+import { usePhoneOrdersStore } from "../stores/phoneOrders"
 import { closeBlockedByOffline, offlineSalesOfShift } from "../utils/offlineCloseGate"
+import UnpaidPhoneOrders from "./UnpaidPhoneOrders.vue"
 import TranslatedHTML from "./common/TranslatedHTML.vue"
 
 const props = defineProps({
@@ -547,6 +553,8 @@ const offlineCounts = computed(() =>
 	offlineSalesOfShift(pendingInvoicesList.value, props.openingShift),
 )
 const offlineBlock = computed(() => closeBlockedByOffline(offlineCounts.value))
+const phoneOrders = usePhoneOrdersStore()
+const shiftStore = usePOSShiftStore()
 
 const closingData = ref(null)
 const closingDataResource = getClosingShiftData
@@ -559,6 +567,8 @@ let closingLock = false // blocks a second Close Shift click while the queue is 
 // Watch dialog open state
 watch(open, async (isOpen) => {
 	if (isOpen && props.openingShift) {
+		// Not awaited: the close never waits for the phone orders (D-099c3.5)
+		phoneOrders.refreshNow(shiftStore.profileName, isOffline.value)
 		// Refresh POS settings to get latest hideExpectedAmount value
 		await posSettingsStore.reloadSettings()
 		await syncStore.loadPendingInvoices()

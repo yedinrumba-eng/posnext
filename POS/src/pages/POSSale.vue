@@ -252,6 +252,21 @@
 				</span>
 			</div>
 
+			<!-- Phone order loaded in the cart (spec 099c3) -->
+			<div v-if="cartStore.phoneOrder" class="bg-amber-50 border-b border-amber-200 px-4 py-2 text-sm text-amber-900 flex flex-wrap items-center gap-3">
+				<span class="font-medium">{{ __("Charging phone order {0}", [phoneOrderLabel]) }}</span>
+				<button
+					type="button"
+					class="underline"
+					@click="handlePutBack"
+				>
+					{{ __("Put back") }}
+				</button>
+				<span v-if="phoneMissing.length > 0" class="text-red-700 font-medium">
+					{{ __("Not loaded: {0}. Add them by hand.", [phoneMissing.join(", ")]) }}
+				</span>
+			</div>
+
 			<!-- Main Content: Responsive Layout -->
 			<div
 				v-if="shiftStore.hasOpenShift"
@@ -550,6 +565,7 @@
 			:target-doctype="cartStore.targetDoctype"
 			:kitchen-item-groups="kitchenBand.kitchenItemGroups"
 			:app-order="cartStore.appOrder"
+			:phone-order="cartStore.phoneOrder"
 			:app-order-missing="appOrders.missing"
 			:driver-card-mode="appOrders.driverCardMode"
 			@payment-completed="handlePaymentCompleted"
@@ -724,6 +740,8 @@
 				:busy="phoneOrders.busy"
 				@update:show="uiStore.showPhoneOrdersDialog = $event"
 				@void="handlePhoneVoid"
+				:can-charge="cartStore.targetDoctype === 'Sales Invoice'"
+				@charge="handleChargePhoneOrder"
 				@left="handlePhoneOrderLeft"
 				@reprint="handlePhoneOrderReprint"
 			/>
@@ -1239,6 +1257,7 @@ import PhoneOrdersDialog from "@/components/sale/PhoneOrdersDialog.vue";
 import { printBagSlip } from "@/utils/bagSlip";
 import { formatCurrency as formatCurrencyUtil } from "@/utils/currency";
 import { usePhoneOrdersStore } from "@/stores/phoneOrders";
+import { createPhoneOrderCharger } from "@/utils/phoneOrderCharge";
 import {
 	addableOrders,
 	canSendPhone,
@@ -1653,6 +1672,9 @@ watch(
 // Turned off, the access stays while there is something to charge (D-099c2.2)
 const showPhoneOrders = computed(() => phoneOrders.enabled || phoneOrders.orders.length > 0);
 
+// What of the loaded phone order did not enter the cart (spec 099c3)
+const phoneMissing = ref([]);
+
 // Emptying the cart drops the link to the app order
 watch(
 	() => cartStore.isEmpty,
@@ -1660,9 +1682,72 @@ watch(
 		if (empty) {
 			cartStore.setAppOrder(null);
 			appOrders.missing = [];
+			cartStore.setPhoneOrder(null);
+			phoneMissing.value = [];
 		}
 	}
 );
+
+// An order with its sale in the offline queue is not offered again (spec 099c3)
+watch(
+	() => offlineStore.pendingInvoicesList,
+	(pending) => phoneOrders.followQueue(pending, shiftStore.profileName, offlineStore.isOffline),
+	{ immediate: true }
+);
+
+// Load a phone order into the empty cart with the prices of today (spec 099c3)
+const { charge: chargePhoneOrder } = createPhoneOrderCharger({
+	isCartEmpty: () => cartStore.isEmpty,
+	// with internet the list is read again first: another register may have charged it
+	loadOrder: async (order) => {
+		await phoneOrders.refreshNow(shiftStore.profileName, offlineStore.isOffline);
+		return phoneOrders.orders.find((entry) => entry.request_id === order.request_id) ?? null;
+	},
+	resolveItem: async (code) => {
+		const item = offlineStore.isOffline
+			? (await offlineWorker.searchCachedItems(code, 20))?.find((entry) => entry.item_code === code)
+			: await itemStore.searchByBarcode(code);
+		if (!item || item.has_variants || item.has_serial_no || item.has_batch_no) return null;
+		return item;
+	},
+	addBlock: (item, extraItems, qty) =>
+		cartStore.addPhoneBlock(item, extraItems, qty, shiftStore.currentProfile),
+	setPhoneOrder: (order) => cartStore.setPhoneOrder(order),
+	setMissing: (names) => {
+		phoneMissing.value = names;
+	},
+});
+
+// number and first name, on screen only
+const phoneOrderLabel = computed(() =>
+	[orderNumber(cartStore.phoneOrder) || __("No number yet"), cartStore.phoneOrder?.customer_name]
+		.filter(Boolean)
+		.join(" · ")
+);
+
+async function handleChargePhoneOrder(order) {
+	if (scansPending()) return;
+	// a Sales Order would leave the order open
+	if (cartStore.targetDoctype !== "Sales Invoice") return;
+	const outcome = await chargePhoneOrder(order);
+	if (outcome === "cart_not_empty") {
+		showWarning(__("Clear the cart first to charge a phone order."));
+	} else if (outcome === "not_open") {
+		showWarning(__("That phone order is no longer open. The list was updated."));
+	} else if (outcome === "nothing_resolved") {
+		showWarning(__("Not loaded: {0}. Add them by hand.", [phoneMissing.value.join(", ")]));
+	} else if (outcome === "timeout") {
+		showError(__("Could not reach the server. Try again."));
+	} else if (outcome === "loaded") {
+		uiStore.showPhoneOrdersDialog = false;
+	}
+}
+
+// The cart empties and the order stays open (D-099c3.2)
+function handlePutBack() {
+	cartStore.clearCart();
+	previousCartHash = "";
+}
 
 // Load an app order into the empty cart with the POS prices (spec 031a4a, D-031a.10, D-031a.12, D-031a.17)
 const { busy: appOrderBusy, charge: chargeAppOrder } = createAppOrderCharger({
@@ -2318,6 +2403,8 @@ async function handleShiftOpened() {
 }
 
 function handleShiftClosed() {
+	// the order stays open for the next shift, and its link does not stay with the register
+	if (cartStore.phoneOrder) handlePutBack();
 	uiStore.showCloseShiftDialog = false;
 	showSuccess(__("Shift closed successfully"));
 
@@ -2752,6 +2839,11 @@ async function handlePaymentCompleted(paymentData) {
 				invoiceData.korvex_age_claim = JSON.stringify(cartStore.ageClaim);
 			}
 
+			// Phone order: only its id, validated when the queued sale syncs (D-099c3.3)
+			if (cartStore.phoneOrder?.request_id && cartStore.targetDoctype === "Sales Invoice") {
+				invoiceData.korvex_phone_order = cartStore.phoneOrder.request_id;
+			}
+
 			await offlineStore.saveInvoiceOffline(invoiceData);
 			tick();
 			const autoPrint = Boolean(shiftStore.autoPrintEnabled);
@@ -2797,6 +2889,8 @@ async function handlePaymentCompleted(paymentData) {
 
 				// Refresh the app orders list now, without waiting for it (spec 082)
 				appOrders.refreshNow(offlineStore.isOffline);
+				// The charged phone order leaves the list (spec 099c3)
+				phoneOrders.refreshNow(shiftStore.profileName, offlineStore.isOffline);
 
 				// Delete draft after successful submission
 				if (draftIdToDelete) {
@@ -2968,6 +3062,11 @@ function logoutWithCloseShift() {
 
 async function handleSaveDraft() {
 	if (scansPending()) return;
+	// the server has it: a draft would be a copy that can be charged late (D-099c3.4)
+	if (cartStore.phoneOrder) {
+		showWarning(__("This phone order is already saved. Tap Put back instead."));
+		return;
+	}
 	const savedDraft = await draftsStore.saveDraftInvoice(
 		cartStore.invoiceItems,
 		cartStore.customer,
@@ -2994,7 +3093,6 @@ const showSendToKitchen = computed(() =>
 		groups: kitchenBand.kitchenItemGroups,
 		targetDoctype: cartStore.targetDoctype,
 		appOrder: cartStore.appOrder,
-		// the cart does not load phone orders yet (spec 099c3)
 		phoneOrder: cartStore.phoneOrder,
 		orders: phoneOrders.orders,
 		unsure: phoneOrders.pendingSend?.unsure === true,
@@ -3073,6 +3171,9 @@ async function handlePhoneSend(choice) {
 async function handleLoadDraft(draft) {
 	if (scansPending()) return;
 	try {
+		// A phone order is never kept as a draft: it stays open on the server (D-099c3.4)
+		if (cartStore.phoneOrder) handlePutBack();
+
 		// If current cart has items, save it as draft before loading new one
 		if (!cartStore.isEmpty) {
 			const saved = await draftsStore.saveDraftInvoice(
@@ -3099,6 +3200,8 @@ async function handleLoadDraft(draft) {
 		const draftData = await draftsStore.loadDraft(draft);
 		cartStore.setAppOrder(null);
 		appOrders.missing = [];
+		// one could have been loaded while the draft was being read
+		cartStore.setPhoneOrder(null);
 		cartStore.invoiceItems = draftData.items;
 		cartStore.setAgeClaim(null);
 		cartStore.setCustomer(draftData.customer);
@@ -3315,6 +3418,14 @@ async function handleEditOfflineInvoice(invoice) {
 					shiftStore.currentProfile
 				);
 			}
+		}
+
+		// A phone order keeps its link, so charging again still closes it (spec 099c3). Without it
+		// in the list only the id is known
+		phoneMissing.value = [];
+		const phoneOrderId = invoiceData.korvex_phone_order;
+		if (phoneOrderId) {
+			cartStore.setPhoneOrder(phoneOrders.find(phoneOrderId) ?? { request_id: phoneOrderId });
 		}
 
 		// Initialize cart hash for the loaded cart so watchers work correctly

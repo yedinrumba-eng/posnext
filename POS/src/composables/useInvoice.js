@@ -6,6 +6,7 @@ import { expandGift, giftClaim, pickAppGift, pickGift, toGiftLines, weekdayIn } 
 import { ORDER_TYPES } from "@/utils/kitchenOrder"
 import { lineKey, matchesLine } from "@/utils/itemOptions"
 import { lineAmounts } from "@/utils/lineMath"
+import { callTime } from "@/utils/phoneOrderCharge"
 import { activeOffers, expandLines, offerClaim, planOffers, toOfferLines } from "@/utils/quantityOffers"
 import { cartTaxTotals, DEFAULT_ROUNDING_METHOD, normalizeRoundingMethod } from "@/utils/taxRounding"
 import { mergeQuantity } from "@/utils/weight"
@@ -41,6 +42,8 @@ export function useInvoice() {
 	const additionalDiscount = ref(0)
 	const couponCode = ref(null)
 	const ageClaim = ref(null) // {user, at} once the cashier saw the ID (spec 090b)
+	// The phone order being charged (spec 099c3). Memory only: it may carry a customer name
+	const phoneOrder = ref(null)
 	const taxRules = ref([]) // Tax rules from POS Profile
 	const taxInclusive = ref(false) // Tax inclusive setting from POS Settings
 	const roundingMethod = ref(DEFAULT_ROUNDING_METHOD) // System Settings.rounding_method of the site
@@ -621,7 +624,10 @@ export function useInvoice() {
 		}
 		// The offers first: a soda or a dish inside one does not count
 		settleOffers()
-		if (!giftHeld.value) giftAt.value = Date.now() + offsetMs
+		// a phone order keeps the day of the call: the slip already promised it (D-099c3.6)
+		if (!giftHeld.value) {
+			giftAt.value = callTime(phoneOrder.value, Date.now()) ?? Date.now() + offsetMs
+		}
 		if (taxInclusive.value) return
 
 		// An app order says what it gives; the day and the minimum are not looked at
@@ -975,6 +981,12 @@ export function useInvoice() {
 				invoiceData.korvex_age_claim = JSON.stringify(ageClaim.value)
 			}
 
+			// Phone order being charged (spec 099c3): the server validates it on submit
+			const phoneOrderId = phoneOrder.value?.request_id
+			if (targetDoctype === "Sales Invoice" && typeof phoneOrderId === "string" && phoneOrderId) {
+				invoiceData.korvex_phone_order = phoneOrderId
+			}
+
 			// Quantity offers used (spec 092b): the server does the sum again
 			const claim = targetDoctype === "Sales Invoice" ? offerClaim(rawItems, Date.now()) : null
 			if (claim) invoiceData.korvex_offer_claim = claim
@@ -1129,6 +1141,7 @@ export function useInvoice() {
 		additionalDiscount.value = 0
 		couponCode.value = null
 		ageClaim.value = null
+		phoneOrder.value = null
 
 		// Reset incremental cache
 		_cachedSubtotal.value = 0
@@ -1157,6 +1170,7 @@ export function useInvoice() {
 		additionalDiscount.value = 0
 		couponCode.value = null
 		ageClaim.value = null
+		phoneOrder.value = null
 
 		// Reset incremental cache
 		_cachedSubtotal.value = 0
@@ -1266,6 +1280,7 @@ export function useInvoice() {
 		additionalDiscount,
 		couponCode,
 		ageClaim,
+		phoneOrder,
 		taxRules,
 		taxInclusive,
 		roundingMethod,

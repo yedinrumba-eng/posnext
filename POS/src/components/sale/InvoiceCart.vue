@@ -147,7 +147,8 @@
 								<button
 									type="button"
 									@click="selectDocType('Sales Order')"
-									class="px-2.5 py-1.5 text-[11px] font-semibold rounded-md transition-all duration-200 flex items-center gap-1"
+									:disabled="Boolean(cartStore.phoneOrder)"
+									class="px-2.5 py-1.5 text-[11px] font-semibold rounded-md transition-all duration-200 flex items-center gap-1 disabled:opacity-40"
 									:class="cartStore.targetDoctype === 'Sales Order'
 										? 'bg-white text-orange-600 shadow-sm'
 										: 'text-gray-500 hover:text-gray-700'"
@@ -253,7 +254,8 @@
 							<button
 								type="button"
 								@click="selectDocType('Sales Order')"
-								class="h-full px-2.5 text-xs font-semibold rounded-lg transition-all duration-200 flex items-center gap-1.5"
+								:disabled="Boolean(cartStore.phoneOrder)"
+								class="h-full px-2.5 text-xs font-semibold rounded-lg transition-all duration-200 flex items-center gap-1.5 disabled:opacity-40"
 								:class="cartStore.targetDoctype === 'Sales Order'
 									? 'bg-white text-orange-600 shadow-sm'
 									: 'text-gray-500 hover:text-gray-700'"
