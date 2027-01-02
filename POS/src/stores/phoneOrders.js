@@ -1,0 +1,146 @@
+import { call, callGet } from "@/utils/apiWrapper"
+import { generateUUID } from "@/utils/offline/uuid"
+import { PHONE_METHOD } from "@/utils/phoneOrders"
+import { defineStore } from "pinia"
+import { ref } from "vue"
+
+// A send without an answer is given up after this long; the same uuid avoids a second slip
+export const SEND_TIMEOUT_MS = 20000
+
+// frappe-ui puts the HTTP status in `status` for a POST and in `response.status` for a GET
+const statusOf = (error) => error?.status ?? error?.response?.status
+
+// Phone orders state (spec 099c). No call may throw into the POS. Memory only: an order may carry a
+// customer name, so nothing here is stored or logged (D-099c.4).
+export const usePhoneOrdersStore = defineStore("phoneOrders", () => {
+	const enabled = ref(false)
+	const maxAgeHours = ref(0)
+	const deliveryMinCents = ref(0)
+	const orders = ref([])
+	const kitchen = ref([])
+	// A send without an answer keeps its uuid and body: the server never doubles it (D-099c.2)
+	const pendingSend = ref(null)
+	const sending = ref(false)
+
+	// Read turns: an answer older than the last one shown is dropped
+	let asked = 0
+	let shown = 0
+
+	// The orders the server listed, or null when the list could not be read
+	async function readList(posProfile) {
+		const turn = ++asked
+		try {
+			const result = await callGet(`${PHONE_METHOD}get_phone_orders`, {
+				pos_profile: posProfile,
+			})
+			if (typeof result?.enabled !== "boolean" || !Array.isArray(result.orders)) return null
+			if (turn < shown) return result.orders
+			shown = turn
+			enabled.value = result.enabled
+			maxAgeHours.value = result.max_age_hours ?? 0
+			deliveryMinCents.value = result.delivery_min_cents ?? 0
+			orders.value = result.orders
+			kitchen.value = Array.isArray(result.kitchen) ? result.kitchen : []
+			return result.orders
+		} catch (error) {
+			const status = statusOf(error)
+			// anything else keeps what is already here
+			if (turn < shown || (status !== 403 && status !== 404)) return null
+			shown = turn
+			enabled.value = false
+			orders.value = []
+			kitchen.value = []
+			return null
+		}
+	}
+
+	async function refreshNow(posProfile, isOffline) {
+		if (isOffline || !posProfile) return
+		await readList(posProfile)
+	}
+
+	const poll = (posProfile, isOffline) => refreshNow(posProfile, isOffline)
+
+	function keepOrder(order) {
+		const at = orders.value.findIndex((entry) => entry.request_id === order.request_id)
+		orders.value =
+			at < 0 ? [...orders.value, order] : orders.value.map((entry, i) => (i === at ? order : entry))
+		// a list asked before this answer does not have it
+		shown = ++asked
+	}
+
+	function notConfirmed() {
+		pendingSend.value.unsure = true
+		return { status: "unsure" }
+	}
+
+	// A 4xx on a retry does not say the first try did not arrive: the list does
+	async function settleByList(payload, inTime) {
+		const list = await inTime(readList(payload.pos_profile)).catch(() => null)
+		if (!list) return notConfirmed()
+		const order = list.find((entry) =>
+			entry.tickets?.some((ticket) => ticket.request_id === payload.request_id),
+		)
+		pendingSend.value = null
+		if (!order) return { status: "refused" }
+		keepOrder(order)
+		return { status: "ok", order }
+	}
+
+	// `pendingSend` is set before the first await: the caller can read the body that is travelling
+	async function send(build) {
+		if (sending.value) return { status: "busy" }
+		sending.value = true
+		// one limit for the whole attempt; what answers after it is ignored
+		let timer
+		const limit = new Promise((_, reject) => {
+			timer = setTimeout(() => reject(new Error("timeout")), SEND_TIMEOUT_MS)
+		})
+		const inTime = (promise) => Promise.race([promise, limit])
+		try {
+			if (!pendingSend.value) {
+				pendingSend.value = {
+					payload: { ...build(), request_id: generateUUID() },
+					unsure: false,
+				}
+			}
+			const { payload, unsure: retry } = pendingSend.value
+			let result
+			try {
+				result = await inTime(call(`${PHONE_METHOD}send_phone_order`, payload))
+			} catch (error) {
+				const status = statusOf(error)
+				if (status >= 400 && status < 500 && status !== 408 && status !== 429) {
+					if (retry) return await settleByList(payload, inTime)
+					pendingSend.value = null
+					return { status: "refused" }
+				}
+				return notConfirmed()
+			}
+			if (result?.status === "ok" && result.order) {
+				pendingSend.value = null
+				keepOrder(result.order)
+				return { status: "ok", order: result.order }
+			}
+			if (typeof result?.status !== "string" || result.status === "ok") return notConfirmed()
+			pendingSend.value = null
+			return result
+		} finally {
+			clearTimeout(timer)
+			sending.value = false
+		}
+	}
+
+	return {
+		enabled,
+		maxAgeHours,
+		deliveryMinCents,
+		orders,
+		kitchen,
+		pendingSend,
+		sending,
+		poll,
+		refreshNow,
+		send,
+	}
+})
