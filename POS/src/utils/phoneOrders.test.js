@@ -231,7 +231,7 @@ describe("notices before charging a phone order", () => {
 			["By delivery", "Delivery"],
 			["Orders to charge", "Órdenes por cobrar"],
 			["No orders to charge.", "No hay órdenes por cobrar."],
-			["Order to charge {0}", "Orden por cobrar {0}"],
+			["Order {0}", "Orden {0}"],
 			["Charging order {0}", "Cobrando la orden {0}"],
 			["Orders to charge are turned off.", "Las órdenes por cobrar están apagadas."],
 		]

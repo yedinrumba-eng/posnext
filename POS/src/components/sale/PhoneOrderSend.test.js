@@ -195,8 +195,8 @@ describe("send to kitchen, pay later", () => {
 		expect(disabled(w, "send")).toBe(true)
 		await tap(w, "send")
 		expect(w.emitted("send")).toBeUndefined()
-		await w.setProps({ offline: false, error: "Phone orders are turned off." })
-		expect(at(w, "error").text()).toBe("Phone orders are turned off.")
+		await w.setProps({ offline: false, error: "Orders to charge are turned off." })
+		expect(at(w, "error").text()).toBe("Orders to charge are turned off.")
 	})
 
 	it("D6 with nothing for the kitchen only an open order can be chosen", async () => {
