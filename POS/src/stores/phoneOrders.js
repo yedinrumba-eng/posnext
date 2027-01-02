@@ -1,14 +1,24 @@
 import { call, callGet } from "@/utils/apiWrapper"
+import { CONFLICT_REASON } from "@/utils/kitchenOrder"
 import { generateUUID } from "@/utils/offline/uuid"
 import { PHONE_METHOD } from "@/utils/phoneOrders"
 import { defineStore } from "pinia"
-import { ref } from "vue"
+import { computed, ref } from "vue"
 
 // A send without an answer is given up after this long; the same uuid avoids a second slip
 export const SEND_TIMEOUT_MS = 20000
 
 // frappe-ui puts the HTTP status in `status` for a POST and in `response.status` for a GET
 const statusOf = (error) => error?.status ?? error?.response?.status
+
+// Rejects when the promise takes longer than a send may take
+function withLimit(promise) {
+	let timer
+	const limit = new Promise((_, reject) => {
+		timer = setTimeout(() => reject(new Error("timeout")), SEND_TIMEOUT_MS)
+	})
+	return Promise.race([promise, limit]).finally(() => clearTimeout(timer))
+}
 
 // Phone orders state (spec 099c). No call may throw into the POS. Memory only: an order may carry a
 // customer name, so nothing here is stored or logged (D-099c.4).
@@ -21,6 +31,27 @@ export const usePhoneOrdersStore = defineStore("phoneOrders", () => {
 	// A send without an answer keeps its uuid and body: the server never doubles it (D-099c.2)
 	const pendingSend = ref(null)
 	const sending = ref(false)
+	// ids of the orders and tickets with a call in flight
+	const busy = ref([])
+	// the profile of the last read: the actions on a listed row use it
+	let profile = ""
+
+	// The tickets that did not reach the kitchen, as rows of the red band. Never with the name
+	const kitchenRows = computed(() =>
+		kitchen.value.map((row) => ({
+			key: row.request_id,
+			kind: "phone",
+			ticket: row.request_id,
+			label: row.order_short_code
+				? `#${row.order_short_code}`
+				: String(row.opened_at ?? "").slice(11, 16),
+			reason: row.reason,
+			canRetry:
+				row.status === "Pendiente" ||
+				(row.status === "Fallido" && row.reason !== CONFLICT_REASON),
+			canMarkTold: true,
+		})),
+	)
 
 	// Read turns: an answer older than the last one shown is dropped
 	let asked = 0
@@ -56,6 +87,7 @@ export const usePhoneOrdersStore = defineStore("phoneOrders", () => {
 
 	async function refreshNow(posProfile, isOffline) {
 		if (isOffline || !posProfile) return
+		profile = posProfile
 		await readList(posProfile)
 	}
 
@@ -131,7 +163,55 @@ export const usePhoneOrdersStore = defineStore("phoneOrders", () => {
 		}
 	}
 
+	// A closed order leaves the list even if the next read fails. A voided one takes its tickets too;
+	// a charged one keeps them in the band
+	function dropOrder(id, voided) {
+		orders.value = orders.value.filter((order) => order.request_id !== id)
+		if (voided) kitchen.value = kitchen.value.filter((row) => row.phone_order !== id)
+		shown = ++asked
+	}
+
+	// One call at a time for each order or ticket. Never throws; reads the list when it ends
+	async function act(id, method, params, closesOrder = false) {
+		if (busy.value.includes(id)) return { status: "busy" }
+		busy.value = [...busy.value, id]
+		try {
+			let status = "failed"
+			try {
+				const result = await withLimit(
+					call(`${PHONE_METHOD}${method}`, { pos_profile: profile, ...params }),
+				)
+				if (typeof result?.status === "string") status = result.status
+			} catch (error) {
+				// without an answer the list says what happened
+			}
+			if (closesOrder && (status === "ok" || status === "not_open")) {
+				dropOrder(id, status === "ok")
+			}
+			const list = await withLimit(readList(profile)).catch(() => null)
+			// the answer was lost but the order is not open any more: it must not read as a failure
+			const gone =
+				closesOrder &&
+				status === "failed" &&
+				list !== null &&
+				!list.some((order) => order.request_id === id)
+			return gone ? { status, gone } : { status }
+		} finally {
+			busy.value = busy.value.filter((entry) => entry !== id)
+		}
+	}
+
+	const retry = (ticket) => act(ticket, "retry_phone_ticket", { ticket })
+	const markTold = (ticket) => act(ticket, "told_phone_ticket", { ticket })
+	const voidOrder = (order, reason, foodMade) =>
+		act(order, "void_phone_order", { order, reason, food_made: foodMade }, true)
+
 	return {
+		busy,
+		kitchenRows,
+		retry,
+		markTold,
+		voidOrder,
 		enabled,
 		maxAgeHours,
 		deliveryMinCents,

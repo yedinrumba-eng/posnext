@@ -696,6 +696,42 @@
 							__("Create Customer")
 						}}</span>
 					</button>
+
+					<!-- Phone orders (spec 099c2): on, or with money still to be charged -->
+					<button
+						v-if="phoneOrdersStore.enabled || phoneOrdersStore.orders.length > 0"
+						type="button"
+						@click="$emit('show-phone-orders')"
+						class="relative flex flex-col items-center justify-center p-3 sm:p-4 bg-white border border-gray-200 rounded-lg hover:border-amber-300 hover:bg-amber-50 active:bg-amber-100 transition-colors shadow-sm hover:shadow touch-manipulation group"
+						:title="__('Phone orders')"
+					>
+						<div
+							class="w-9 h-9 sm:w-10 sm:h-10 bg-amber-50 rounded-full flex items-center justify-center mb-2 group-hover:bg-amber-100 transition-colors"
+						>
+							<svg
+								class="w-5 h-5 text-amber-600"
+								fill="none"
+								stroke="currentColor"
+								viewBox="0 0 24 24"
+							>
+								<path
+									stroke-linecap="round"
+									stroke-linejoin="round"
+									stroke-width="2"
+									d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z"
+								/>
+							</svg>
+						</div>
+						<span class="text-[11px] sm:text-xs font-semibold text-gray-700">{{
+							__("Phone orders")
+						}}</span>
+						<span
+							v-if="phoneOrdersStore.orders.length > 0"
+							class="absolute top-1.5 end-1.5 min-w-[28px] h-7 px-2 flex items-center justify-center bg-amber-600 text-white text-base font-bold rounded-full"
+						>
+							{{ phoneOrdersStore.orders.length }}
+						</span>
+					</button>
 				</div>
 			</div>
 
@@ -1236,6 +1272,7 @@ import { usePOSSettingsStore } from "@/stores/posSettings";
 import { usePOSOffersStore } from "@/stores/posOffers";
 import { useCustomerSearchStore } from "@/stores/customerSearch";
 import { useAppOrdersStore } from "@/stores/appOrders";
+import { usePhoneOrdersStore } from "@/stores/phoneOrders";
 import { formatCurrency as formatCurrencyUtil } from "@/utils/currency";
 import { blockAmount, cartBlocks } from "@/utils/dishExtras";
 import { useFormatters } from "@/composables/useFormatters";
@@ -1262,6 +1299,7 @@ const settingsStore = usePOSSettingsStore(); // Pinia store for POS settings
 const offersStore = usePOSOffersStore(); // Pinia store for offers/promotions
 const customerSearchStore = useCustomerSearchStore(); // Pinia store for customer search
 const appOrdersStore = useAppOrdersStore(); // Pinia store for app orders
+const phoneOrdersStore = usePhoneOrdersStore(); // Pinia store for phone orders (spec 099c2)
 const { formatQuantity } = useFormatters(); // Quantity formatting utilities
 
 function handleProceedToPayment() {
@@ -1371,6 +1409,7 @@ const emit = defineEmits([
 	"show-return", // () - Open return invoice dialog
 	"close-shift", // () - Close current shift
 	"show-app-orders", // () - Open app orders dialog
+	"show-phone-orders", // () - Open the list of phone orders (spec 099c2)
 	"send-to-kitchen", // () - Open the phone order window (spec 099c)
 	// "create-sales-order", // () - Create Sales Order // Removed as per instruction
 ]);

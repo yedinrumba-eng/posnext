@@ -103,6 +103,32 @@
 						</span>
 					</button>
 					<button
+						v-if="showPhoneOrders"
+						@click="uiStore.showPhoneOrdersDialog = true"
+						class="w-full text-start px-4 py-2.5 text-sm text-gray-700 hover:bg-amber-50 flex items-center gap-3 transition-colors relative"
+					>
+						<svg
+							class="w-5 h-5 text-amber-600"
+							fill="none"
+							stroke="currentColor"
+							viewBox="0 0 24 24"
+						>
+							<path
+								stroke-linecap="round"
+								stroke-linejoin="round"
+								stroke-width="2"
+								d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z"
+							/>
+						</svg>
+						<span>{{ __("Phone orders") }}</span>
+						<span
+							v-if="phoneOrders.orders.length > 0"
+							class="ms-auto text-xs bg-amber-600 text-white px-1.5 py-0.5 rounded-full"
+						>
+							{{ phoneOrders.orders.length }}
+						</span>
+					</button>
+					<button
 						@click="uiStore.showHistoryDialog = true"
 						class="w-full text-start px-4 py-2.5 text-sm text-gray-700 hover:bg-indigo-50 flex items-center gap-3 transition-colors"
 					>
@@ -209,7 +235,7 @@
 				style="max-height: calc(100vh - 60px - var(--header-height, 60px))"
 			>
 			<!-- Orders that did not reach the kitchen (spec 031b2) -->
-			<KitchenBand :rows="kitchenRows" :busy="kitchenBand.busy" @retry="handleKitchenRetry" @told="handleKitchenTold" />
+			<KitchenBand :rows="kitchenRows" :busy="kitchenBand.busy" @retry="handleKitchenRetry" @told="handleKitchenTold" :phone-busy="phoneOrders.busy" @phone-retry="handlePhoneRetry" @phone-told="handlePhoneTold" />
 
 			<!-- BODEGA app order loaded in the cart (spec 031a4) -->
 			<div v-if="cartStore.appOrder" class="bg-purple-50 border-b border-purple-200 px-4 py-2 text-sm text-purple-800 flex flex-wrap items-center gap-3">
@@ -418,6 +444,7 @@
 								@show-return="openReturnDialog"
 								@close-shift="handleCloseShift()"
 								@show-app-orders="uiStore.showAppOrdersDialog = true"
+								@show-phone-orders="uiStore.showPhoneOrdersDialog = true"
 								:show-send-to-kitchen="showSendToKitchen"
 								@send-to-kitchen="handleSendToKitchen"
 							/>
@@ -685,6 +712,18 @@
 				:offline="offlineStore.isOffline"
 				@update:show="phoneSendOpen = $event"
 				@send="handlePhoneSend"
+			/>
+
+			<!-- Open phone orders (spec 099c2) -->
+			<PhoneOrdersDialog
+				:show="uiStore.showPhoneOrdersDialog"
+				:orders="phoneOrders.orders"
+				:max-age-hours="phoneOrders.maxAgeHours"
+				:currency="shiftStore.profileCurrency"
+				:offline="offlineStore.isOffline"
+				:busy="phoneOrders.busy"
+				@update:show="uiStore.showPhoneOrdersDialog = $event"
+				@void="handlePhoneVoid"
 			/>
 
 			<!-- New product at the register (spec 086b) -->
@@ -1194,6 +1233,7 @@ import { useGiftOffersStore } from "@/stores/giftOffers";
 import { isWindowOpen } from "@/utils/scanCatcher";
 import { hasKitchenLines, offlineKitchenRows, serverKitchenRows } from "@/utils/kitchenOrder";
 import PhoneOrderSendDialog from "@/components/sale/PhoneOrderSendDialog.vue";
+import PhoneOrdersDialog from "@/components/sale/PhoneOrdersDialog.vue";
 import { usePhoneOrdersStore } from "@/stores/phoneOrders";
 import {
 	addableOrders,
@@ -1480,6 +1520,7 @@ let bodyStyleSnapshot = null;
 const kitchenRows = computed(() => [
 	...serverKitchenRows(kitchenBand.serverRows),
 	...offlineKitchenRows(offlineStore.pendingInvoicesList),
+	...phoneOrders.kitchenRows,
 ]);
 
 let kitchenUnmounted = false;
@@ -1598,6 +1639,16 @@ watch(
 	}
 );
 
+// Opening Phone orders reads the list now (spec 099c2)
+watch(
+	() => uiStore.showPhoneOrdersDialog,
+	(open) => {
+		if (open) phoneOrders.refreshNow(shiftStore.profileName, offlineStore.isOffline);
+	}
+);
+// Turned off, the access stays while there is something to charge (D-099c2.2)
+const showPhoneOrders = computed(() => phoneOrders.enabled || phoneOrders.orders.length > 0);
+
 // Emptying the cart drops the link to the app order
 watch(
 	() => cartStore.isEmpty,
@@ -1673,6 +1724,26 @@ async function handleKitchenTold(invoice) {
 	if (result === null) return;
 	await tick();
 	if (!result) showWarning(__("Could not update. Tell the kitchen in person"));
+}
+
+// The store reads the list when each call ends
+async function handlePhoneRetry(ticket) {
+	const { status } = await phoneOrders.retry(ticket);
+	if (status !== "ok" && status !== "busy") {
+		showWarning(__("Could not update. Tell the kitchen in person"));
+	}
+}
+
+async function handlePhoneTold(ticket) {
+	const { status } = await phoneOrders.markTold(ticket);
+	if (status !== "ok" && status !== "busy") {
+		showWarning(__("Could not update. Tell the kitchen in person"));
+	}
+}
+
+// The window shows what happened, so it gets the result back
+async function handlePhoneVoid({ order, reason, foodMade, done }) {
+	done(await phoneOrders.voidOrder(order, reason, foodMade));
 }
 
 watch(() => offlineStore.pendingInvoicesCount, () => {
