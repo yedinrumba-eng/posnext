@@ -578,8 +578,36 @@
 							</div>
 
 							<!-- Complete Payment Button -->
+							<div v-if="showReceiptChoice && remainingAmount === 0 && totalPaid > 0" class="grid grid-cols-2 gap-2">
+								<button
+									type="button"
+									data-test="pay-with-receipt-mobile"
+									@click="completePayment(true)"
+									:disabled="!canComplete"
+									:class="[
+										'min-h-[48px] px-2 text-sm font-semibold leading-tight text-center whitespace-normal rounded-lg transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400',
+										'bg-blue-600 text-white hover:bg-blue-700 active:bg-blue-800',
+										{ 'opacity-50 cursor-not-allowed': !canComplete }
+									]"
+								>
+									{{ __('Complete Payment with receipt') }}
+								</button>
+								<button
+									type="button"
+									data-test="pay-without-receipt-mobile"
+									@click="completePayment(false)"
+									:disabled="!canComplete"
+									:class="[
+										'min-h-[48px] px-2 text-sm font-semibold leading-tight text-center whitespace-normal rounded-lg transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400',
+										'bg-white border-2 border-blue-600 text-blue-600 hover:bg-blue-50 active:bg-blue-100',
+										{ 'opacity-50 cursor-not-allowed': !canComplete }
+									]"
+								>
+									{{ __('Complete Payment without receipt') }}
+								</button>
+							</div>
 							<button
-								v-if="remainingAmount === 0 && totalPaid > 0"
+								v-else-if="remainingAmount === 0 && totalPaid > 0"
 								@click="completePayment"
 								:class="[
 									'w-full font-bold rounded-lg bg-blue-500 text-white active:bg-blue-600 flex items-center justify-center',
@@ -736,7 +764,36 @@
 						</div>
 
 						<!-- Complete/Partial Payment Button -->
+						<div v-if="showReceiptChoice" class="flex-1 min-w-0 grid grid-cols-2 gap-2">
+							<button
+								type="button"
+								data-test="pay-with-receipt"
+								@click="completePayment(true)"
+								:disabled="!canComplete"
+								:class="[
+									'min-h-[48px] px-2 text-sm font-semibold leading-tight text-center whitespace-normal rounded-lg transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400',
+									'bg-blue-600 text-white hover:bg-blue-700 active:bg-blue-800',
+									{ 'opacity-50 cursor-not-allowed': !canComplete }
+								]"
+							>
+								{{ __('Complete Payment with receipt') }}
+							</button>
+							<button
+								type="button"
+								data-test="pay-without-receipt"
+								@click="completePayment(false)"
+								:disabled="!canComplete"
+								:class="[
+									'min-h-[48px] px-2 text-sm font-semibold leading-tight text-center whitespace-normal rounded-lg transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400',
+									'bg-white border-2 border-blue-600 text-blue-600 hover:bg-blue-50 active:bg-blue-100',
+									{ 'opacity-50 cursor-not-allowed': !canComplete }
+								]"
+							>
+								{{ __('Complete Payment without receipt') }}
+							</button>
+						</div>
 						<button
+							v-else
 							@click="completePayment"
 							:disabled="!canComplete"
 							:class="[
@@ -819,6 +876,11 @@ const props = defineProps({
 		default: false,
 	},
 	allowCreditSale: {
+		type: Boolean,
+		default: false,
+	},
+	// Offer to finish with or without receipt (spec 098)
+	receiptChoice: {
 		type: Boolean,
 		default: false,
 	},
@@ -1493,6 +1555,15 @@ const canComplete = computed(() => {
 	return remainingAmount.value === 0 && paymentEntries.value.length > 0
 })
 
+const showReceiptChoice = computed(() =>
+	props.receiptChoice &&
+	!isSalesOrder.value &&
+	!(props.allowPartialPayment && remainingAmount.value > 0)
+)
+
+// One opening of the window sends one sale: a second tap while it closes does nothing
+const completing = ref(false)
+
 const paymentButtonText = computed(() => {
 	if (remainingAmount.value === 0) {
 		return __("Complete Payment")
@@ -1590,6 +1661,7 @@ watch(
 watch(show, (newVal) => {
 	if (newVal) {
 		// Reset state when dialog opens
+		completing.value = false
 		paymentEntries.value = []
 		customAmount.value = ""
 		numpadDisplay.value = ""
@@ -1849,6 +1921,8 @@ function applyCustomerCredit() {
 
 // Add "Pay on Account" - Credit Sale (invoice with outstanding amount)
 function addCreditAccountPayment() {
+	if (completing.value) return
+
 	log.debug('[PaymentDialog] Add credit account payment (Pay Later):', {
 		grandTotal: props.grandTotal,
 		currentPaid: totalPaid.value,
@@ -1868,6 +1942,7 @@ function addCreditAccountPayment() {
 	}
 
 	log.debug('[PaymentDialog] Emitting credit sale payment-completed:', paymentData)
+	completing.value = true
 	emit("payment-completed", paymentData)
 	show.value = false
 }
@@ -1877,7 +1952,9 @@ function clearAll() {
 	customAmount.value = ""
 }
 
-function completePayment() {
+function completePayment(printReceipt) {
+	if (completing.value) return
+
 	log.debug('[PaymentDialog] Complete payment called:', {
 		canComplete: canComplete.value,
 		totalPaid: totalPaid.value,
@@ -1905,8 +1982,12 @@ function completePayment() {
 		kitchen_order_type: showKitchenChoice.value ? kitchenOrderType.value : null,
 	}
 
+	// The single button passes the click event: only the two buttons say yes or no
+	if (typeof printReceipt === "boolean") paymentData.print_receipt = printReceipt
+
 	log.debug('[PaymentDialog] Emitting payment-completed:', paymentData)
 
+	completing.value = true
 	emit("payment-completed", paymentData)
 
 	show.value = false

@@ -511,6 +511,7 @@
 			:is-offline="offlineStore.isOffline"
 			:allow-partial-payment="posSettingsStore.allowPartialPayment"
 			:allow-credit-sale="posSettingsStore.allowCreditSale"
+			:receipt-choice="receiptChoice"
 			:customer="cartStore.customer"
 			:company="shiftStore.profileCompany"
 			:additional-discount="cartStore.additionalDiscount"
@@ -1167,6 +1168,8 @@ import QuickItemDialog from "@/components/sale/QuickItemDialog.vue";
 import { createQuickItemFlow, useQuickItemStore } from "@/stores/quickItem";
 import AgeCheckDialog from "@/components/sale/AgeCheckDialog.vue";
 import { createAgeCheckFlow, useAgeCheckStore } from "@/stores/ageCheck";
+import { useDrawerSlipStore } from "@/stores/drawerSlip";
+import { finishWithoutReceipt, printDrawerSlip } from "@/utils/drawerSlip";
 import { useQuantityOffersStore } from "@/stores/quantityOffers";
 import { useGiftOffersStore } from "@/stores/giftOffers";
 import { isWindowOpen } from "@/utils/scanCatcher";
@@ -1188,6 +1191,13 @@ const quickItem = useQuickItemStore();
 watch(
 	() => shiftStore.profileName,
 	(profile) => quickItem.load(profile),
+	{ immediate: true }
+);
+// Blank slip that opens the drawer (spec 098): asked for each POS Profile
+const drawerSlip = useDrawerSlipStore();
+watch(
+	() => shiftStore.profileName,
+	(profile) => drawerSlip.load(profile),
 	{ immediate: true }
 );
 // Age restricted products (spec 090b): the list is kept for each POS Profile
@@ -1264,6 +1274,15 @@ watch(
 );
 const draftsStore = usePOSDraftsStore();
 const posSettingsStore = usePOSSettingsStore();
+// Finish with or without receipt: only where "without" avoids a silent print (spec 098)
+const receiptChoice = computed(
+	() =>
+		Boolean(
+			shiftStore.autoPrintEnabled &&
+			posSettingsStore.silentPrint &&
+			cartStore.targetDoctype === "Sales Invoice"
+		)
+);
 const itemStore = useItemSearchStore();
 // The register opens on All Items: a login does not reload, so the store keeps the last category
 itemStore.setSelectedItemGroup(null);
@@ -1447,6 +1466,7 @@ async function tick() {
 	await ageCheck.poll(offlineStore.isOffline);
 	await quantityOffers.poll(offlineStore.isOffline);
 	await giftOffers.poll(offlineStore.isOffline);
+	if (!offlineStore.isOffline) drawerSlip.retry();
 	// Not awaited: a slow item cache must not delay the next round
 	extraCopies.read();
 }
@@ -2434,6 +2454,10 @@ function handleEditCustomer(customer) {
 
 function handleProceedToPayment() {
 	if (scansPending()) return;
+	if (scanQueue.holds > 0) {
+		showWarning(__("The last sale is still being saved. Wait a moment."));
+		return;
+	}
 	if (cartStore.isEmpty) {
 		showWarning(__("Please add items to cart before proceeding to payment"));
 		return;
@@ -2585,7 +2609,7 @@ async function handlePaymentCompleted(paymentData) {
 				draftsStore.deleteDraft(draftIdToDelete);
 			}
 
-			if (autoPrint) {
+			if (autoPrint && paymentData.print_receipt !== false) {
 				showWarning(__("Invoice saved offline. No receipt was printed."));
 			} else {
 				showSuccess(__("Invoice saved offline. Will sync when online"));
@@ -2618,7 +2642,16 @@ async function handlePaymentCompleted(paymentData) {
 				// Refresh stock - Direct API (50-200ms), no Socket.IO lag!
 				await stockStore.refresh(soldItemCodes, shiftStore.profileWarehouse);
 
-				if (shiftStore.autoPrintEnabled) {
+				if (paymentData.print_receipt === false) {
+					await finishWithoutReceipt({
+						invoiceName,
+						payments: paymentData.payments,
+						slip: drawerSlip.setup,
+						print: printDrawerSlip,
+						success: showSuccess,
+						warn: showWarning,
+					});
+				} else if (shiftStore.autoPrintEnabled) {
 					try {
 						const printed = await handlePrintInvoice({ name: invoiceName });
 						if (printed || !posSettingsStore.silentPrint) {
