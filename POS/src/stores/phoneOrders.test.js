@@ -250,4 +250,79 @@ describe("phoneOrders store", () => {
 			vi.useRealTimers()
 		}
 	})
+
+	// Spec 099c2
+	const listed = async () => {
+		impl.get.mockResolvedValue(LIST)
+		const store = usePhoneOrdersStore()
+		await store.poll("P", false)
+		return store
+	}
+
+	it("S10: retry and told make one call each, read the list again and never throw", async () => {
+		const store = await listed()
+		const methods = [
+			["retry", "retry_phone_ticket"],
+			["markTold", "told_phone_ticket"],
+		]
+		for (const [action, method] of methods) {
+			impl.post.mockReset()
+			impl.get.mockClear()
+			let answer
+			impl.post.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
+			const first = store[action]("t1")
+			await expect(store[action]("t1")).resolves.toEqual({ status: "busy" })
+			expect(store.busy).toEqual(["t1"])
+			answer({ status: "ok" })
+			await expect(first).resolves.toEqual({ status: "ok" })
+			expect(impl.post.mock.calls).toEqual([
+				[`korvexcio.bodega.phone_order_api.${method}`, { pos_profile: "P", ticket: "t1" }],
+			])
+			expect(impl.get).toHaveBeenCalledTimes(1)
+			expect(store.busy).toEqual([])
+
+			impl.post.mockRejectedValueOnce(httpError(503))
+			await expect(store[action]("t1")).resolves.toEqual({ status: "failed" })
+			expect(store.busy).toEqual([])
+		}
+	})
+
+	it("S11: voidOrder sends a real boolean and what it says matches the list", async () => {
+		let store = await listed()
+		impl.post.mockResolvedValueOnce({ status: "ok" })
+		// the list cannot be read afterwards: the voided order still goes
+		impl.get.mockRejectedValue(new Error("offline"))
+		await expect(store.voidOrder("r1", "No show", false)).resolves.toEqual({ status: "ok" })
+		expect(impl.post.mock.calls[0]).toEqual([
+			"korvexcio.bodega.phone_order_api.void_phone_order",
+			{ pos_profile: "P", order: "r1", reason: "No show", food_made: false },
+		])
+		expect(store.orders).toEqual([])
+
+		setActivePinia(createPinia())
+		store = await listed()
+		impl.post.mockRejectedValue(new Error("offline"))
+		await expect(store.voidOrder("r1", "No show", true)).resolves.toEqual({ status: "failed" })
+		expect(store.orders).toEqual([ORDER])
+		impl.get.mockResolvedValue({ ...LIST, orders: [] })
+		await expect(store.voidOrder("r1", "No show", true)).resolves.toEqual({
+			status: "failed",
+			gone: true,
+		})
+		expect(store.busy).toEqual([])
+	})
+
+	it("S12: a void without an answer is given up at the limit", async () => {
+		vi.useFakeTimers()
+		try {
+			const store = await listed()
+			impl.post.mockReturnValue(new Promise(() => {}))
+			const voided = store.voidOrder("r1", "No show", false)
+			await vi.advanceTimersByTimeAsync(SEND_TIMEOUT_MS)
+			await expect(voided).resolves.toEqual({ status: "failed" })
+			expect(store.busy).toEqual([])
+		} finally {
+			vi.useRealTimers()
+		}
+	})
 })
